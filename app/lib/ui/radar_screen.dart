@@ -1,0 +1,145 @@
+import 'dart:async';
+
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../api/models.dart';
+import '../api/server_api.dart';
+import '../state/app_state.dart';
+import 'format.dart';
+
+class RadarScreen extends StatefulWidget {
+  const RadarScreen(this.app, {super.key});
+  final AppState app;
+
+  @override
+  State<RadarScreen> createState() => _RadarScreenState();
+}
+
+class _RadarScreenState extends State<RadarScreen> {
+  Radar? radar;
+  String? error;
+  int frame = 0;
+  Timer? player;
+  DateTime? loadedAt;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  @override
+  void dispose() {
+    player?.cancel();
+    super.dispose();
+  }
+
+  Future<void> load() async {
+    setState(() => error = null);
+    try {
+      final r = await widget.app.fromAnyServer((api) => api.radar());
+      final now = r.value.frames.lastIndexWhere((f) => !f.future);
+      setState(() { radar = r.value; frame = now < 0 ? 0 : now; loadedAt = DateTime.now(); });
+    } on ApiException catch (e) {
+      setState(() => error = e.message);
+    }
+  }
+
+  void togglePlay() {
+    if (player != null) {
+      player!.cancel();
+      setState(() => player = null);
+      return;
+    }
+    player = Timer.periodic(const Duration(milliseconds: 700), (_) {
+      final n = radar?.frames.length ?? 0;
+      if (n > 0) setState(() => frame = (frame + 1) % n);
+    });
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final place = widget.app.selectedPlace;
+    final center = place == null ? const LatLng(39.83, -98.58) : LatLng(place.lat, place.lon); // middle of the US
+    final frames = radar?.frames ?? const <RadarFrame>[];
+    final current = frames.isEmpty ? null : frames[frame.clamp(0, frames.length - 1)];
+    // Radar older than 15 minutes is out of date; fetch the newest frames again.
+    if (loadedAt != null && DateTime.now().difference(loadedAt!) > const Duration(minutes: 15)) {
+      loadedAt = null;
+      scheduleMicrotask(load);
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Radar'), actions: [IconButton(tooltip: 'Refresh', icon: const Icon(Icons.refresh), onPressed: load)]),
+      body: Column(children: [
+        Expanded(
+          child: FlutterMap(
+            options: MapOptions(initialCenter: center, initialZoom: 7, minZoom: 3, maxZoom: 11),
+            children: [
+              TileLayer(
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'io.github.jpickett76.weather',
+              ),
+              if (current != null)
+                Opacity(
+                  opacity: 0.7,
+                  child: TileLayer(
+                    key: ValueKey(current.tiles),
+                    urlTemplate: current.tiles,
+                    maxNativeZoom: 8,
+                    userAgentPackageName: 'io.github.jpickett76.weather',
+                  ),
+                ),
+              if (place != null) MarkerLayer(markers: [Marker(point: center, child: const Icon(Icons.place, color: Colors.red, size: 32))]),
+              // Credits the map and radar sources, as their terms require.
+              Align(
+                alignment: Alignment.bottomLeft,
+                child: Container(
+                  margin: const EdgeInsets.all(4),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  color: Colors.white.withValues(alpha: 0.8),
+                  child: Text(
+                    '© OpenStreetMap contributors · ${radar?.credit.isNotEmpty == true ? radar!.credit : 'Radar: NWS NEXRAD via Iowa Environmental Mesonet'}',
+                    style: const TextStyle(fontSize: 10, color: Colors.black87),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 16, 8),
+            child: error != null
+                ? ListTile(leading: const Icon(Icons.cloud_off), title: Text(error!))
+                : current == null
+                    ? const LinearProgressIndicator()
+                    : Row(children: [
+                        IconButton.filledTonal(onPressed: togglePlay, icon: Icon(player == null ? Icons.play_arrow : Icons.pause)),
+                        Expanded(
+                          child: Slider(
+                            value: frame.toDouble(),
+                            max: (frames.length - 1).toDouble(),
+                            divisions: frames.length > 1 ? frames.length - 1 : null,
+                            onChanged: (v) => setState(() => frame = v.round()),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 96,
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                            Text(dayTimeLabel(current.time), style: Theme.of(context).textTheme.bodySmall),
+                            Text(current.future ? 'Forecast' : 'Radar',
+                                style: TextStyle(fontWeight: FontWeight.bold, color: current.future ? Colors.orange : null)),
+                          ]),
+                        ),
+                      ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}

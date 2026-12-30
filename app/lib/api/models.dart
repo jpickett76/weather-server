@@ -1,0 +1,149 @@
+// Plain data read from the weather server's JSON (see the API table in the repository README).
+
+double? _d(Object? v) => v is num ? v.toDouble() : null;
+int? _i(Object? v) => v is num ? v.round() : null;
+DateTime? _t(Object? v) => v is String ? DateTime.tryParse(v)?.toLocal() : null;
+List<Map<String, dynamic>> _list(Object? v) => v is List ? v.whereType<Map<String, dynamic>>().toList() : const [];
+
+class ServerStatus {
+  ServerStatus({required this.name, required this.pushEnabled, required this.alertsOk, this.alertsLastCheckedAt});
+
+  factory ServerStatus.fromJson(Map<String, dynamic> j) => ServerStatus(
+        name: j['name'] as String? ?? 'Weather Server',
+        pushEnabled: j['push_enabled'] == true,
+        alertsOk: j['alerts_ok'] == true,
+        alertsLastCheckedAt: _t(j['alerts_last_checked_at']),
+      );
+
+  final String name;
+  final bool pushEnabled;
+  final bool alertsOk;
+  final DateTime? alertsLastCheckedAt;
+}
+
+class WeatherAlert {
+  WeatherAlert(this.j);
+  final Map<String, dynamic> j;
+
+  String get id => j['id'] as String? ?? '';
+  String get event => j['event'] as String? ?? 'Weather alert';
+  String get severity => j['severity'] as String? ?? 'Unknown';
+  String? get headline => j['headline'] as String?;
+  String? get description => j['description'] as String?;
+  String? get instruction => j['instruction'] as String?;
+  String? get area => j['area'] as String?;
+  DateTime? get ends => _t(j['ends']);
+  bool get severe => severity == 'Severe' || severity == 'Extreme';
+}
+
+class CurrentConditions {
+  CurrentConditions(this.j);
+  final Map<String, dynamic> j;
+
+  int? get temperature => _i(j['temperature']);
+  int? get feelsLike => _i(j['feels_like']);
+  String get conditions => j['conditions'] as String? ?? '';
+  int? get humidity => _i(j['humidity']);
+  int? get windMph => _i(j['wind_mph']);
+  int? get gustMph => _i(j['gust_mph']);
+  num? get windDirection => j['wind_direction'] as num?;
+  double? get pressure => _d(j['pressure_inhg']);
+  double? get visibility => _d(j['visibility_miles']);
+  String get stationName => j['station_name'] as String? ?? j['station'] as String? ?? '';
+  DateTime? get observedAt => _t(j['observed_at']);
+}
+
+class HourForecast {
+  HourForecast(this.j);
+  final Map<String, dynamic> j;
+
+  DateTime? get time => _t(j['time']);
+  int? get temperature => _i(j['temperature']);
+  int? get feelsLike => _i(j['feels_like']);
+  int get precipChance => _i(j['precip_chance']) ?? 0;
+  String get wind => '${j['wind'] ?? ''} ${j['wind_direction'] ?? ''}'.trim();
+  String get conditions => j['conditions'] as String? ?? '';
+  bool get daytime => j['daytime'] == true;
+}
+
+class DayForecast {
+  DayForecast(this.j);
+  final Map<String, dynamic> j;
+
+  String get name => j['name'] as String? ?? '';
+  int? get temperature => _i(j['temperature']);
+  int get precipChance => _i(j['precip_chance']) ?? 0;
+  String get conditions => j['conditions'] as String? ?? '';
+  String get details => j['details'] as String? ?? '';
+  bool get daytime => j['daytime'] == true;
+}
+
+class Amount {
+  Amount(this.j);
+  final Map<String, dynamic> j;
+  DateTime? get start => _t(j['start']);
+  DateTime? get end => _t(j['end']);
+  double get inches => _d(j['inches']) ?? 0;
+}
+
+class WeatherReport {
+  WeatherReport(this.j);
+  final Map<String, dynamic> j;
+
+  String get city {
+    final p = j['place'] as Map<String, dynamic>? ?? const {};
+    return [p['city'], p['state']].whereType<String>().join(', ');
+  }
+
+  /// null means the server COULDN'T CHECK. An empty list means it checked and found none.
+  /// Never show null as "no alerts".
+  List<WeatherAlert>? get alerts => j['alerts'] == null ? null : _list(j['alerts']).map(WeatherAlert.new).toList();
+
+  CurrentConditions? get current => j['current'] is Map<String, dynamic> ? CurrentConditions(j['current']) : null;
+  List<HourForecast>? get hourly => j['hourly'] == null ? null : _list(j['hourly']).map(HourForecast.new).toList();
+  List<DayForecast>? get daily => j['daily'] == null ? null : _list(j['daily']).map(DayForecast.new).toList();
+
+  List<Amount> amounts(String kind) {
+    final a = j['amounts'];
+    return a is Map<String, dynamic> ? _list(a[kind]).map(Amount.new).toList() : const [];
+  }
+
+  bool get stale => j['stale'] == true;
+  Map<String, String> get errors =>
+      (j['errors'] as Map<String, dynamic>? ?? const {}).map((k, v) => MapEntry(k, v.toString()));
+}
+
+class RadarFrame {
+  RadarFrame(this.time, this.tiles, {required this.future});
+  final DateTime time;
+  final String tiles; // URL template with {z}/{x}/{y}
+  final bool future;
+}
+
+class Radar {
+  Radar(this.frames, this.credit, this.futureError);
+
+  factory Radar.fromJson(Map<String, dynamic> j) {
+    RadarFrame frame(Map<String, dynamic> f, bool future) =>
+        RadarFrame(_t(f['time']) ?? DateTime.now(), f['tiles'] as String, future: future);
+    return Radar(
+      [..._list(j['past']).map((f) => frame(f, false)), ..._list(j['future']).map((f) => frame(f, true))],
+      j['credit'] as String? ?? '',
+      j['future_error'] as String?,
+    );
+  }
+
+  final List<RadarFrame> frames;
+  final String credit;
+  final String? futureError;
+}
+
+class RiverGauge {
+  RiverGauge(this.j);
+  final Map<String, dynamic> j;
+  String get name => j['name'] as String? ?? '';
+  double get miles => _d(j['distance_miles']) ?? 0;
+  double? get heightFt => _d(j['gauge_height_ft']);
+  DateTime? get observedAt => _t(j['observed_at']);
+  String? get url => j['url'] as String?;
+}
