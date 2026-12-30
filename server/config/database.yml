@@ -1,0 +1,16 @@
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  max_connections: <%= ENV.fetch("DB_POOL", 10) %>
+
+development:
+  <<: *default
+  database: weather_development
+
+test:
+  <<: *default
+  database: weather_test
+
+production:
+  <<: *default
+  url: <%= ENV["DATABASE_URL"] %>

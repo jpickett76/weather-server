@@ -1,0 +1,106 @@
+ENV["RAILS_ENV"] = "test"
+require_relative "../config/environment"
+require "rails/test_help"
+
+# Stands in for the internet. Unlisted addresses fail like a dead service.
+class FakeWeb
+  attr_reader :calls
+
+  def initialize = (@routes, @calls = [], [])
+
+  def on(pattern, body = nil, status: 200, location: nil, &block)
+    @routes.unshift([pattern, block || -> { Upstream::Response.new(status:, body: body.is_a?(String) ? body : body.to_json, location:) }])
+    self
+  end
+
+  def down(pattern) = on(pattern) { raise SocketError, "down" }
+
+  def call(url, _headers)
+    @calls << url
+    route = @routes.find { |pattern, _| pattern === url } or raise SocketError, "no route for #{url}"
+    route.last.call
+  end
+end
+
+module WeatherFixtures
+  LAT, LON = 40.713, -74.006
+  API = "https://api.weather.gov"
+
+  def fake_web
+    @fake_web ||= FakeWeb.new.tap do |web|
+      web.on(%r{/points/}, { properties: {
+        gridId: "OKX", timeZone: "America/New_York", radarStation: "KDIX",
+        relativeLocation: { properties: { city: "New York", state: "NY" } },
+        forecast: "#{API}/gridpoints/OKX/33,35/forecast", forecastHourly: "#{API}/gridpoints/OKX/33,35/forecast/hourly",
+        forecastGridData: "#{API}/gridpoints/OKX/33,35", observationStations: "#{API}/gridpoints/OKX/33,35/stations"
+      } })
+      web.on(%r{/33,35$}, { properties: {
+        apparentTemperature: { values: [{ validTime: "#{hour.iso8601}/PT3H", value: -5 }] },
+        windGust: { values: [{ validTime: "#{hour.iso8601}/P1DT6H", value: 40.0 }] },
+        quantitativePrecipitation: { values: [{ validTime: "#{(hour - 1.day).iso8601}/PT6H", value: 99 }, { validTime: "#{hour.iso8601}/PT6H", value: 12.7 }] },
+        snowfallAmount: { values: [{ validTime: "#{hour.iso8601}/PT6H", value: 50.8 }] }
+      } })
+      web.on(/forecast$/, { properties: { periods: [period("Tonight", hour, 12.hours)] } })
+      web.on(/hourly$/, { properties: { periods: [period("", hour, 1.hour), period("", hour + 4.hours, 1.hour)] } })
+      web.on(/stations$/, { features: %w[KDEAD KNYC].map { |id| { properties: { stationIdentifier: id, name: "#{id} station" } } } })
+      web.on(/KDEAD/, { properties: { timestamp: 5.minutes.ago.iso8601, temperature: { value: nil } } })
+      web.on(/KNYC/, { properties: { timestamp: 20.minutes.ago.iso8601, textDescription: "Cloudy", temperature: { value: 0 },
+                                     windChill: { value: -4.0 }, windSpeed: { value: 16.09344 }, windGust: { value: nil },
+                                     barometricPressure: { value: 101_325 }, visibility: { value: 16_093.44 }, relativeHumidity: { value: 55.4 } } })
+      web.on(%r{/alerts/active}, alerts_body)
+    end
+  end
+
+  def hour = Time.current.beginning_of_hour
+
+  def period(name, start, length)
+    { name:, startTime: start.iso8601, endTime: (start + length).iso8601, isDaytime: false, temperature: 30,
+      probabilityOfPrecipitation: { value: nil }, windSpeed: "10 mph", windDirection: "NW", shortForecast: "Cloudy", detailedForecast: "Cloudy." }
+  end
+
+  def alerts_body(*alerts) = { type: "FeatureCollection", features: alerts.map { |a| { id: a[:id], properties: a, geometry: nil } } }
+
+  def nws_alert(id, event: "Tornado Warning", severity: "Extreme", type: "Alert", follows: [], parameters: {}, status: "Actual", expires: 30.minutes.from_now)
+    { id:, event:, severity:, status:, messageType: type, headline: "#{event} issued", areaDesc: "New York", description: "Take cover",
+      expires: expires.iso8601, references: follows.map { { identifier: _1 } }, parameters: }
+  end
+end
+
+class ActiveSupport::TestCase
+  include WeatherFixtures
+  include ActiveJob::TestHelper
+
+  setup do
+    Rails.cache.clear
+    Upstream.transport = fake_web
+    @pushes = []
+    @push_reply = [200, "{}"]
+    Push.transport = lambda do |url, body, _headers|
+      next [200, { access_token: "t", expires_in: 3600 }.to_json] if url == Push::TOKEN_URL
+
+      @pushes << JSON.parse(body)["message"]
+      @push_reply
+    end
+    self.class.push_keys(true)
+  end
+
+  teardown { self.class.push_keys(false) }
+
+  TEST_KEY = OpenSSL::PKey::RSA.new(2048).to_pem
+
+  def self.push_keys(on)
+    Push.reset!
+    ENV["FIREBASE_CREDENTIALS"] = on ? { project_id: "demo", client_email: "a@demo", private_key: TEST_KEY }.to_json : nil
+  end
+
+  def phone(push: "push-1", **place)
+    device, token = Device.register(platform: "android", push_token: push)
+    device.places.create!({ name: "Home", lat: 40.713, lon: -74.006 }.merge(place))
+    [device, token]
+  end
+
+  def poll(*alerts)
+    fake_web.on(%r{/alerts/active}, alerts_body(*alerts))
+    perform_enqueued_jobs { PollAlertsJob.perform_now }
+  end
+end

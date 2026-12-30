@@ -1,0 +1,114 @@
+# Everything the main screen needs for one location, in US units. Each section is fetched
+# separately: if one service is down, that section is null and the rest still shows.
+class WeatherReport
+  attr_reader :errors
+
+  def initialize(point)
+    @point = point
+    @errors = {}
+    @stale = false
+  end
+
+  def as_json(*)
+    alerts = section(:alerts) { Nws.parse_alerts(use(Nws.alerts(@point))).sort_by { -_1.rank } }
+    location = Nws.location(@point)
+    {
+      place: place(location),
+      alerts:, # null means "couldn't check", which is not the same as "no alerts"
+      current: section(:current) { current(location) },
+      hourly: section(:hourly) { hourly(location) },
+      daily: section(:daily) { daily(location) },
+      amounts: section(:amounts) { amounts(location) },
+      stale: @stale,
+      errors:,
+      generated_at: Time.current.iso8601
+    }.as_json
+  end
+
+  private
+
+  def section(name)
+    yield
+  rescue Upstream::Error => e
+    @errors[name] = e.message
+    nil
+  end
+
+  def use(result)
+    @stale ||= result.stale
+    result.body
+  end
+
+  def place(location)
+    nearby = location.dig("relativeLocation", "properties") || {}
+    { city: nearby["city"], state: nearby["state"], time_zone: location["timeZone"], radar_station: location["radarStation"],
+      office: location["gridId"], lat: @point.lat, lon: @point.lon }
+  end
+
+  def current(location)
+    stations = use(Upstream.get(location["observationStations"], ttl: 1.day, max_stale: 30.days))["features"]
+    # The nearest station is sometimes offline, so try a few and skip old readings.
+    stations.first(3).each do |station|
+      id = station.dig("properties", "stationIdentifier")
+      reading = use(Upstream.get("#{Nws::BASE}/stations/#{id}/observations/latest", ttl: 5.minutes))["properties"]
+      next if reading.dig("temperature", "value").nil? || Time.iso8601(reading["timestamp"]) < 2.hours.ago
+
+      return observation(reading, id, station.dig("properties", "name"))
+    rescue Upstream::Error
+      next
+    end
+    raise Upstream::Unavailable, "No nearby weather station has a recent reading"
+  end
+
+  def observation(o, id, name)
+    value = ->(key) { o.dig(key, "value") }
+    temperature = Units.fahrenheit(value["temperature"])
+    {
+      station: id, station_name: name, observed_at: o["timestamp"], conditions: o["textDescription"], temperature:,
+      feels_like: Units.fahrenheit(value["heatIndex"] || value["windChill"]) || temperature,
+      dew_point: Units.fahrenheit(value["dewpoint"]), humidity: value["relativeHumidity"]&.round,
+      wind_mph: Units.mph(value["windSpeed"]), gust_mph: Units.mph(value["windGust"]),
+      wind_direction: value["windDirection"], pressure_inhg: Units.inches_of_mercury(value["barometricPressure"]),
+      visibility_miles: Units.miles(value["visibility"])
+    }
+  end
+
+  def hourly(location)
+    periods = use(Upstream.get(location["forecastHourly"], ttl: 15.minutes)).dig("properties", "periods")
+    grid = begin
+      grid_data(location)
+    rescue Upstream::Error
+      {} # feels-like and gusts are extras; the hourly forecast is still useful without them
+    end
+    feels = GridSeries.new(grid["apparentTemperature"])
+    gusts = GridSeries.new(grid["windGust"])
+
+    periods.reject { |p| Time.iso8601(p["endTime"]).past? }.map do |p|
+      at = Time.iso8601(p["startTime"])
+      { time: p["startTime"], temperature: p["temperature"], feels_like: Units.fahrenheit(feels.at(at)),
+        precip_chance: p.dig("probabilityOfPrecipitation", "value") || 0, humidity: p.dig("relativeHumidity", "value"),
+        wind: p["windSpeed"], wind_direction: p["windDirection"], gust_mph: Units.mph(gusts.at(at)),
+        conditions: p["shortForecast"], daytime: p["isDaytime"] }
+    end
+  end
+
+  def daily(location)
+    use(Upstream.get(location["forecast"], ttl: 15.minutes)).dig("properties", "periods").map do |p|
+      { name: p["name"], start: p["startTime"], end: p["endTime"], daytime: p["isDaytime"], temperature: p["temperature"],
+        precip_chance: p.dig("probabilityOfPrecipitation", "value") || 0, wind: p["windSpeed"],
+        wind_direction: p["windDirection"], conditions: p["shortForecast"], details: p["detailedForecast"] }
+    end
+  end
+
+  # Expected rain and snow totals, in inches, for each block of hours NWS forecasts.
+  def amounts(location)
+    grid = grid_data(location)
+    { rain: grid["quantitativePrecipitation"], snow: grid["snowfallAmount"] }.transform_values do |series|
+      GridSeries.new(series).upcoming.map do |range, mm|
+        { start: range.begin.iso8601, end: range.end.iso8601, inches: Units.inches(mm) }
+      end
+    end
+  end
+
+  def grid_data(location) = use(Upstream.get(location["forecastGridData"], ttl: 30.minutes))["properties"]
+end

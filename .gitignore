@@ -1,0 +1,7 @@
+.env
+server/log/*
+server/tmp/*
+server/.bundle
+*firebase*.json
+!server/log/.keep
+!server/tmp/.keep

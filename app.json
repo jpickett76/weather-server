@@ -1,0 +1,14 @@
+{
+  "name": "Weather Server",
+  "description": "Ad-free weather from free US government data",
+  "stack": "container",
+  "formation": { "web": { "quantity": 1, "size": "basic" } },
+  "addons": ["heroku-postgresql:essential-0"],
+  "env": {
+    "SECRET_KEY_BASE": { "generator": "secret" },
+    "CONTACT_EMAIL": { "description": "Sent to the National Weather Service so they can reach you" },
+    "SERVER_NAME": { "value": "My Weather Server" },
+    "FIREBASE_CREDENTIALS": { "description": "Firebase service account key, base64 on one line. Turns on push alerts.", "required": false },
+    "USGS_API_KEY": { "required": false }
+  }
+}

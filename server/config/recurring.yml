@@ -1,0 +1,10 @@
+default: &default
+  check_alerts:
+    class: PollAlertsJob
+    schedule: every minute
+  clean_up:
+    class: CleanUpJob
+    schedule: every day at 9am
+
+development: *default
+production: *default
