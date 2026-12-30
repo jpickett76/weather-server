@@ -23,25 +23,44 @@ class _RadarScreenState extends State<RadarScreen> {
   int frame = 0;
   Timer? player;
   DateTime? loadedAt;
+  final map = MapController();
+  String? centeredOn; // the place the map was last moved to
+  bool mapReady = false;
 
   @override
   void initState() {
     super.initState();
+    widget.app.addListener(_followPlace);
     load();
   }
 
   @override
   void dispose() {
+    widget.app.removeListener(_followPlace);
     player?.cancel();
     super.dispose();
   }
+
+  /// Keeps the map on the selected place: when the app starts, when a place is added, and when you switch places.
+  void _followPlace() {
+    final p = widget.app.selectedPlace;
+    if (p == null || p.key == centeredOn || !mapReady) return;
+    centeredOn = p.key;
+    map.move(LatLng(p.lat, p.lon), _zoom);
+    setState(() {});
+  }
+
+  static const _zoom = 8.0;
 
   Future<void> load() async {
     setState(() => error = null);
     try {
       final r = await widget.app.fromAnyServer((api) => api.radar());
-      final now = r.value.frames.lastIndexWhere((f) => !f.future);
-      setState(() { radar = r.value; frame = now < 0 ? 0 : now; loadedAt = DateTime.now(); });
+      // The forecast comes in 15-minute steps; hourly is plenty for seeing what's coming, and a quarter of the data.
+      final frames = r.value.frames.where((f) => !f.future || f.time.minute == 0).toList();
+      final trimmed = Radar(frames, r.value.credit, r.value.futureError);
+      final now = frames.lastIndexWhere((f) => !f.future);
+      setState(() { radar = trimmed; frame = now < 0 ? 0 : now; loadedAt = DateTime.now(); });
     } on ApiException catch (e) {
       setState(() => error = e.message);
     }
@@ -77,11 +96,23 @@ class _RadarScreenState extends State<RadarScreen> {
       body: Column(children: [
         Expanded(
           child: FlutterMap(
-            options: MapOptions(initialCenter: center, initialZoom: 7, minZoom: 3, maxZoom: 11),
+            mapController: map,
+            options: MapOptions(
+              initialCenter: center,
+              initialZoom: place == null ? 4 : _zoom,
+              minZoom: 4,
+              maxZoom: 11,
+              onMapReady: () {
+                mapReady = true;
+                centeredOn = place?.key;
+                _followPlace();
+              },
+            ),
             children: [
               TileLayer(
                 urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 userAgentPackageName: 'io.github.jpickett76.weather',
+                panBuffer: 0, // only what's on screen
               ),
               if (current != null)
                 Opacity(
@@ -90,6 +121,7 @@ class _RadarScreenState extends State<RadarScreen> {
                     key: ValueKey(current.tiles),
                     urlTemplate: current.tiles,
                     maxNativeZoom: 8,
+                    panBuffer: 0, // only what's on screen; each frame is a fresh set of pictures
                     userAgentPackageName: 'io.github.jpickett76.weather',
                   ),
                 ),

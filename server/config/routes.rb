@@ -12,5 +12,6 @@ Rails.application.routes.draw do
     get "alerts", to: "alerts#index"
     get "radar", to: "radar#show"
     get "rivers", to: "rivers#index"
+    get "geocode", to: "geocode#index"
   end
 end

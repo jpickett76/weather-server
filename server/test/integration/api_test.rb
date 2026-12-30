@@ -178,4 +178,40 @@ class ApiTest < ActionDispatch::IntegrationTest
     get "/v1/weather"
     assert_equal "*", response.headers["access-control-allow-origin"]
   end
+
+  test "finds places by city and state, sharing one cached lookup however it's typed" do
+    sign_in
+    fake_web.on(/nominatim/, [
+      { lat: "39.7439", lon: "-97.0886", name: "Linn", address: { village: "Linn", county: "Washington County", state: "Kansas", postcode: "66953" } },
+      { lat: "39.7440", lon: "-97.0890", name: "Linn", address: { village: "Linn", county: "Washington County", state: "Kansas" } },
+      { lat: "38.4864", lon: "-91.8507", name: "Linn", address: { city: "Linn", state: "Missouri" } }
+    ])
+    results = api(:get, "geocode", q: "Linn, KS")["results"]
+    assert_equal ["Linn, KS", "Linn, MO"], results.map { _1["name"] }
+    assert_equal({ "name" => "Linn, KS", "detail" => "Washington County · 66953", "lat" => 39.7439, "lon" => -97.0886 }, results.first)
+    assert_match "q=linn%2C+kansas", fake_web.calls.last
+    assert_match "countrycodes=us", fake_web.calls.last
+
+    api(:get, "geocode", q: "  linn,   kansas ")
+    assert_equal 1, fake_web.calls.count { _1.include?("nominatim") }
+  end
+
+  test "place search turns abbreviations into state names and leaves everything else alone" do
+    assert_equal "linn, kansas", Geocoder.normalize("Linn, KS")
+    assert_equal "linn kansas", Geocoder.normalize("linn ks")
+    assert_equal "66953", Geocoder.normalize(" 66953 ")
+    assert_equal "new york", Geocoder.normalize("New York")
+    assert_equal "springfield, zz", Geocoder.normalize("Springfield, ZZ")
+  end
+
+  test "place search needs something to search for, and is rate limited" do
+    sign_in
+    api :get, "geocode", q: "x"
+    assert_response :bad_request
+    fake_web.on(/nominatim/, [])
+    9.times { |i| api :get, "geocode", q: "town #{i}" } # the rejected search above counts too
+    assert_response :ok
+    api :get, "geocode", q: "one more"
+    assert_response :too_many_requests
+  end
 end

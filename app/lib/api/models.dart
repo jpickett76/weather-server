@@ -147,3 +147,44 @@ class RiverGauge {
   DateTime? get observedAt => _t(j['observed_at']);
   String? get url => j['url'] as String?;
 }
+
+/// A place found by name ("Linn, KS") through the server's place search.
+class PlaceMatch {
+  PlaceMatch(this.j);
+  final Map<String, dynamic> j;
+  String get name => j['name'] as String? ?? '';
+  String? get detail => j['detail'] as String?;
+  double get lat => _d(j['lat']) ?? 0;
+  double get lon => _d(j['lon']) ?? 0;
+}
+
+/// One card in the 7-day strip: a day's high with the night that follows it.
+class DaySummary {
+  DaySummary({required this.name, this.day, this.night});
+
+  final String name;
+  final DayForecast? day;
+  final DayForecast? night;
+
+  int? get high => day?.temperature;
+  int? get low => night?.temperature;
+  String get conditions => (day ?? night)!.conditions;
+  bool get daytime => day != null;
+  int get precipChance => [day?.precipChance ?? 0, night?.precipChance ?? 0].reduce((a, b) => a > b ? a : b);
+
+  /// NWS gives alternating day and night periods, and may start with "Tonight". Pair each day with the night after it.
+  static List<DaySummary> fromPeriods(List<DayForecast> periods) {
+    final out = <DaySummary>[];
+    for (var i = 0; i < periods.length; i++) {
+      final p = periods[i];
+      if (p.daytime) {
+        final next = i + 1 < periods.length && !periods[i + 1].daytime ? periods[i + 1] : null;
+        out.add(DaySummary(name: p.name, day: p, night: next));
+        if (next != null) i++;
+      } else {
+        out.add(DaySummary(name: p.name, night: p));
+      }
+    }
+    return out;
+  }
+}

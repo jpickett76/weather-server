@@ -71,6 +71,13 @@ class ServerApi {
 
   Future<Radar> radar() async => Radar.fromJson(await _send('GET', '/v1/radar') as Map<String, dynamic>);
 
+  /// Finds places by name or ZIP code. Only call this when someone presses Search: the map service behind it
+  /// doesn't allow search-as-you-type.
+  Future<List<PlaceMatch>> geocode(String query) async {
+    final j = await _send('GET', '/v1/geocode', query: {'q': query}) as Map<String, dynamic>;
+    return (j['results'] as List).cast<Map<String, dynamic>>().map(PlaceMatch.new).toList();
+  }
+
   Future<List<RiverGauge>> rivers(double lat, double lon) async {
     final j = await _send('GET', '/v1/rivers', query: {'lat': '$lat', 'lon': '$lon'}) as Map<String, dynamic>;
     return (j['gauges'] as List).cast<Map<String, dynamic>>().map(RiverGauge.new).toList();
