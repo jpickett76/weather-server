@@ -31,25 +31,31 @@ echo "== Settings (.env)"
 ./setup.sh
 
 echo "== Build and start (the first build can take 10-20 minutes on older machines)"
-sg docker -c "cd '$DIR' && docker compose up -d --build"
+PROFILES=""
+if [ -f app/build/web/index.html ]; then
+  PROFILES="--profile site"
+  echo "   Found the built web app, so it will be served too."
+fi
+sg docker -c "cd '$DIR' && docker compose ${PROFILES:+$PROFILES }up -d --build"
 
 if [ -n "$HOST" ]; then
   echo "== Caddy: https://$HOST"
   command -v caddy >/dev/null || { sudo apt-get update && sudo apt-get install -y caddy; }
   CADDYFILE=/etc/caddy/Caddyfile
-  if ! sudo grep -q "^$HOST {" "$CADDYFILE" 2>/dev/null; then
-    [ -f "$CADDYFILE" ] && sudo cp "$CADDYFILE" "$CADDYFILE.bak-$(date +%Y%m%d-%H%M%S)"
-    # A fresh Caddy install comes with a demo site on port 80 that would block HTTPS certificates.
-    if sudo grep -q '^:80 {' "$CADDYFILE" 2>/dev/null && ! sudo grep -q '^[a-z0-9].* {' "$CADDYFILE"; then
-      echo "   Replacing Caddy's demo page."
-      sudo truncate -s 0 "$CADDYFILE"
-    fi
-    sudo tee -a "$CADDYFILE" >/dev/null <<EOF
-
-# Weather server ($DIR), over HTTPS. The certificate is automatic.
+  MARK="# weather-server site v2"
+  BLOCK=$(mktemp)
+  # /v1/* and /up go to the weather server; everything else is the web app (if it's running).
+  cat > "$BLOCK" <<EOF
 $HOST {
+	$MARK: API to the weather server, everything else to the web app
 	encode gzip
-	reverse_proxy 127.0.0.1:3000
+	@api path /v1/* /up
+	handle @api {
+		reverse_proxy 127.0.0.1:3000
+	}
+	handle {
+		reverse_proxy 127.0.0.1:3001
+	}
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
@@ -58,6 +64,31 @@ $HOST {
 	}
 }
 EOF
+  changed=""
+  if ! sudo grep -q "^$HOST {" "$CADDYFILE" 2>/dev/null; then
+    [ -f "$CADDYFILE" ] && sudo cp "$CADDYFILE" "$CADDYFILE.bak-$(date +%Y%m%d-%H%M%S)"
+    # A fresh Caddy install comes with a demo site on port 80 that would block HTTPS certificates.
+    if sudo grep -q '^:80 {' "$CADDYFILE" 2>/dev/null && ! sudo grep -q '^[a-z0-9].* {' "$CADDYFILE"; then
+      echo "   Replacing Caddy's demo page."
+      sudo truncate -s 0 "$CADDYFILE"
+    fi
+    { printf '\n# Weather server (%s), over HTTPS. The certificate is automatic.\n' "$DIR"; cat "$BLOCK"; } | sudo tee -a "$CADDYFILE" >/dev/null
+    changed=added
+  elif ! sudo awk -v h="$HOST {" '$0==h{in_block=1} in_block&&/weather-server site v2/{found=1} in_block&&$0=="}"{in_block=0} END{exit !found}' "$CADDYFILE"; then
+    # The site is there from an older version of this script: swap in the new block, leave everything else alone.
+    echo "   Updating the existing $HOST site so it also serves the web app."
+    sudo cp "$CADDYFILE" "$CADDYFILE.bak-$(date +%Y%m%d-%H%M%S)"
+    NEW=$(mktemp)
+    sudo awk -v h="$HOST {" -v blockfile="$BLOCK" '
+      $0==h { while ((getline line < blockfile) > 0) print line; skip=1; next }
+      skip && $0=="}" { skip=0; next }
+      !skip { print }' "$CADDYFILE" > "$NEW"
+    sudo cp "$NEW" "$CADDYFILE"
+    rm -f "$NEW"
+    changed=updated
+  fi
+  rm -f "$BLOCK"
+  if [ -n "$changed" ]; then
     if sudo caddy validate --config "$CADDYFILE" --adapter caddyfile >/dev/null 2>&1; then
       sudo systemctl enable caddy >/dev/null 2>&1 || true
       sudo systemctl reload-or-restart caddy
@@ -78,6 +109,11 @@ echo
 echo "Done. The server starts by itself after a reboot."
 if [ -n "$HOST" ]; then
   echo "Phones reach it at https://$HOST. Test it on a phone with Wi-Fi off: https://$HOST/v1/status"
+  if [ -n "$PROFILES" ]; then
+    echo "The web app is at https://$HOST. On an iPhone, open it in Safari and use Share, then Add to Home Screen."
+  else
+    echo "To serve the web app too: cd app && flutter build web --release, then run this script again."
+  fi
 else
   echo "To let phones reach it, follow \"Let phones reach it\" in README.md."
 fi

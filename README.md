@@ -28,6 +28,10 @@ Any always-on Linux computer will do. An old laptop or a 2010 Mac mini is plenty
 ./install.sh weather.example.com     # the same, and serves it over HTTPS with Caddy at that address
 ```
 
+To serve the web version of the app at the same address, build it first (needs [Flutter](https://flutter.dev)):
+`cd app && flutter build web --release`, then run `./install.sh` again. Phones open `https://weather.example.com`,
+and on an iPhone, Safari's Share, then Add to Home Screen makes it an app icon.
+
 For the Caddy option, first point `weather.example.com` at your home (an A record to your public IP, or a CNAME to a
 dynamic DNS name such as DuckDNS), and forward ports 80 and 443 on your router to this machine. Caddy gets the
 HTTPS certificate by itself. If you already use Caddy for something else, like Jellyfin, the script adds a site and

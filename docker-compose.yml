@@ -33,6 +33,18 @@ services:
       interval: 30s
       start_period: 60s
 
+  # The web version of the app. Build it first (cd app && flutter build web --release),
+  # then start it with: docker compose --profile site up -d
+  site:
+    image: nginx:1.27-alpine
+    profiles: [site]
+    restart: unless-stopped
+    volumes:
+      - ./app/build/web:/usr/share/nginx/html:ro
+      - ./app/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    ports:
+      - "127.0.0.1:3001:80" # this machine only; Caddy serves it to the world
+
   # Starts only with: docker compose --profile tunnel up -d
   tunnel:
     image: cloudflare/cloudflared:latest

@@ -93,6 +93,14 @@ class _AddServerScreenState extends State<AddServerScreen> {
   bool busy = false;
   String? error;
 
+  @override
+  void initState() {
+    super.initState();
+    // The web app is normally served by a weather server, so start with that server's address.
+    final here = Uri.base;
+    if (kIsWeb && widget.firstRun && here.scheme == 'https') address.text = here.host;
+  }
+
   Future<void> submit() async {
     setState(() { busy = true; error = null; });
     try {
