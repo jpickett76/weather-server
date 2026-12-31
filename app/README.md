@@ -19,5 +19,5 @@ Needs Flutter 3.50 or newer.
 flutter pub get
 flutter test             # includes tests that simulate a server going down
 flutter run -d chrome    # or a connected phone
-flutter build web --release
+./build_web.sh        # the web version; phones pick up new builds by themselves
 ```

@@ -112,7 +112,7 @@ if [ -n "$HOST" ]; then
   if [ -n "$PROFILES" ]; then
     echo "The web app is at https://$HOST. On an iPhone, open it in Safari and use Share, then Add to Home Screen."
   else
-    echo "To serve the web app too: cd app && flutter build web --release, then run this script again."
+    echo "To serve the web app too: cd app && ./build_web.sh, then run this script again."
   fi
 else
   echo "To let phones reach it, follow \"Let phones reach it\" in README.md."

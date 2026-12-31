@@ -36,7 +36,7 @@ Any always-on Linux computer will do. An old laptop or a 2010 Mac mini is plenty
 ```
 
 To serve the web version of the app at the same address, build it first (needs [Flutter](https://flutter.dev)):
-`cd app && flutter build web --release`, then run `./install.sh` again. Phones open `https://weather.example.com`,
+`cd app && ./build_web.sh`, then run `./install.sh` again. Phones open `https://weather.example.com`,
 and on an iPhone, Safari's Share, then Add to Home Screen makes it an app icon.
 
 For the Caddy option, first point `weather.example.com` at your home (an A record to your public IP, or a CNAME to a

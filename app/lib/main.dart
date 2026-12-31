@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'state/app_state.dart';
 import 'state/weather_feed.dart';
+import 'update_check.dart';
 import 'ui/hourly_screen.dart';
 import 'ui/places_screen.dart';
 import 'ui/radar_screen.dart';
@@ -77,6 +78,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   Future<void> _wake() async {
+    await reloadIfUpdated(); // web only: if a newer version was published, load it
     await widget.app.checkServers();
     await widget.app.syncAllPlaces();
     await feed.load(maxAge: const Duration(minutes: 10)); // fresh weather when you come back to the app
