@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:material_ui/material_ui.dart';
 
 import '../api/models.dart';
@@ -159,7 +160,10 @@ class HourlyStrip extends StatelessWidget {
                 SizedBox(
                   width: slot,
                   child: Column(children: [
-                    Text(i == 0 ? 'Now' : hourLabel(h.time), style: text.bodySmall?.copyWith(fontWeight: i == 0 ? FontWeight.bold : null)),
+                    Text(
+                      i == 0 ? 'Now' : (h.time?.hour == 0 ? DateFormat.E().format(h.time!) : hourLabel(h.time)),
+                      style: text.bodySmall?.copyWith(fontWeight: i == 0 || h.time?.hour == 0 ? FontWeight.bold : null),
+                    ),
                     const SizedBox(height: 6),
                     WeatherIcon(h.conditions, daytime: h.daytime, size: 26),
                   ]),
@@ -227,8 +231,9 @@ class _TempCurve extends CustomPainter {
 
 /// The coming week as cards you swipe sideways. Tap one for the full forecast text.
 class DayStrip extends StatelessWidget {
-  const DayStrip(this.days, {super.key});
+  const DayStrip(this.days, {super.key, this.outlook = const []});
   final List<DaySummary> days;
+  final List<OutlookPeriod> outlook;
 
   @override
   Widget build(BuildContext context) {
@@ -239,9 +244,9 @@ class DayStrip extends StatelessWidget {
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 4),
-        itemCount: days.length,
+        itemCount: days.length + outlook.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, i) => _DayCard(days[i], lo, hi),
+        itemBuilder: (context, i) => i < days.length ? _DayCard(days[i], lo, hi) : _OutlookCard(outlook[i - days.length]),
       ),
     );
   }
@@ -256,7 +261,11 @@ class _DayCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final short = d.name.replaceAll(' Night', '').replaceAll('Washington\'s Birthday', 'Presidents Day');
+    final date = d.date;
+    // "Wednesday" -> "Wed", but keep "Today", "Tonight" and holiday names as they are.
+    final name = d.name.replaceAll(' Night', '');
+    final weekday = date == null ? null : DateFormat.EEEE().format(date);
+    final short = name == weekday ? DateFormat.E().format(date!) : name;
     return SizedBox(
       width: 116,
       child: Card(
@@ -268,7 +277,7 @@ class _DayCard extends StatelessWidget {
             showDragHandle: true,
             builder: (_) => SafeArea(
               child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 0, 20, 20), children: [
-                Text(d.name, style: text.titleLarge),
+                Text([d.name, if (date != null) DateFormat.MMMMd().format(date)].join(', '), style: text.titleLarge),
                 if (d.day != null) ...[const SizedBox(height: 8), Text(d.day!.details)],
                 if (d.night != null) ...[const SizedBox(height: 12), Text(d.night!.name, style: text.titleMedium), Text(d.night!.details)],
               ]),
@@ -278,7 +287,8 @@ class _DayCard extends StatelessWidget {
             padding: const EdgeInsets.all(10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
               Text(short, style: text.titleSmall, maxLines: 1, overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 8),
+              Text(date == null ? '' : DateFormat.MMMd().format(date), style: text.bodySmall?.copyWith(color: colors.outline)),
+              const SizedBox(height: 6),
               WeatherIcon(d.conditions, daytime: d.daytime, size: 40),
               const SizedBox(height: 6),
               SizedBox(
@@ -338,5 +348,102 @@ class _RangeBar extends StatelessWidget {
         ]),
       );
     });
+  }
+}
+
+/// A card for NOAA's 6-10 or 8-14 day outlook, after the daily forecast. It shows odds, not a forecast.
+class _OutlookCard extends StatelessWidget {
+  const _OutlookCard(this.o);
+  final OutlookPeriod o;
+
+  static Color _tempColor(String c) => switch (c) {
+        'Above' => const Color(0xFFEF6C00),
+        'Below' => const Color(0xFF1E88E5),
+        _ => const Color(0xFF90A4AE),
+      };
+
+  static Color _rainColor(String c) => switch (c) {
+        'Above' => const Color(0xFF1E88E5),
+        'Below' => const Color(0xFFA1887F),
+        _ => const Color(0xFF90A4AE),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final colors = Theme.of(context).colorScheme;
+    final (start, end) = (o.start, o.end);
+    final range = start == null || end == null
+        ? ''
+        : start.month == end.month
+            ? '${DateFormat.MMMd().format(start)}–${end.day}'
+            : '${DateFormat.MMMd().format(start)}–${DateFormat.MMMd().format(end)}';
+    String odds(OutlookPart p) => p.probability == null ? p.summary : '${p.summary}, ${p.probability}% chance';
+    return SizedBox(
+      width: 156,
+      child: Card(
+        margin: EdgeInsets.zero,
+        color: colors.surfaceContainerHigh,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => showModalBottomSheet(
+            context: context,
+            showDragHandle: true,
+            builder: (_) => SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('$range outlook', style: text.titleLarge),
+                  const SizedBox(height: 8),
+                  Text('Temperature: ${odds(o.temperature)}.'),
+                  Text('Rain and snow: ${odds(o.precipitation)}.'),
+                  const SizedBox(height: 12),
+                  Text(
+                    'This is NOAA\'s Climate Prediction Center ${o.period} outlook. It isn\'t a day-by-day forecast: it gives '
+                    'the odds of the period as a whole being warmer or colder, and wetter or drier, than is normal for '
+                    'this time of year. "Equal chances" means there\'s no strong signal either way.',
+                    style: text.bodySmall,
+                  ),
+                ]),
+              ),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(range, style: text.titleSmall),
+              Text('${o.period} outlook', style: text.bodySmall?.copyWith(color: colors.outline)),
+              const Spacer(),
+              _OddsRow(Icons.thermostat, _tempColor(o.temperature.category), o.temperature),
+              const SizedBox(height: 10),
+              _OddsRow(Icons.umbrella, _rainColor(o.precipitation.category), o.precipitation),
+              const Spacer(),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OddsRow extends StatelessWidget {
+  const _OddsRow(this.icon, this.color, this.part);
+  final IconData icon;
+  final Color color;
+  final OutlookPart part;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Icon(icon, color: color, size: 26),
+      const SizedBox(width: 6),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(part.summary, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
+          if (part.probability != null) Text('${part.probability}% chance', style: text.bodySmall),
+        ]),
+      ),
+    ]);
   }
 }

@@ -101,7 +101,7 @@ class _RadarScreenState extends State<RadarScreen> {
               initialCenter: center,
               initialZoom: place == null ? 4 : _zoom,
               minZoom: 4,
-              maxZoom: 11,
+              maxZoom: 15, // street level; NOAA's MRMS radar is drawn fresh for each zoom, so it stays sharp
               onMapReady: () {
                 mapReady = true;
                 centeredOn = place?.key;
@@ -117,13 +117,27 @@ class _RadarScreenState extends State<RadarScreen> {
               if (current != null)
                 Opacity(
                   opacity: 0.7,
-                  child: TileLayer(
-                    key: ValueKey(current.tiles),
-                    urlTemplate: current.tiles,
-                    maxNativeZoom: 8,
-                    panBuffer: 0, // only what's on screen; each frame is a fresh set of pictures
-                    userAgentPackageName: 'io.github.jpickett76.weather',
-                  ),
+                  child: current.isWms
+                      ? TileLayer(
+                          key: ValueKey(current.key),
+                          wmsOptions: WMSTileLayerOptions(
+                            baseUrl: '${current.wmsUrl}?',
+                            layers: [current.wmsLayers!],
+                            version: '1.3.0',
+                            format: 'image/png',
+                            transparent: true,
+                            otherParameters: {'time': current.wmsTime!},
+                          ),
+                          panBuffer: 0, // only what's on screen; each frame is a fresh set of pictures
+                          userAgentPackageName: 'io.github.jpickett76.weather',
+                        )
+                      : TileLayer(
+                          key: ValueKey(current.key),
+                          urlTemplate: current.tiles,
+                          maxNativeZoom: 8, // the forecast model is a 3 km grid, so closer tiles add nothing
+                          panBuffer: 0,
+                          userAgentPackageName: 'io.github.jpickett76.weather',
+                        ),
                 ),
               if (place != null) MarkerLayer(markers: [Marker(point: center, child: const Icon(Icons.place, color: Colors.red, size: 32))]),
               // Credits the map and radar sources, as their terms require.

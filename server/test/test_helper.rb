@@ -48,10 +48,19 @@ module WeatherFixtures
                                      windChill: { value: -4.0 }, windSpeed: { value: 16.09344 }, windGust: { value: nil },
                                      barometricPressure: { value: 101_325 }, visibility: { value: 16_093.44 }, relativeHumidity: { value: 55.4 } } })
       web.on(%r{/alerts/active}, alerts_body)
+      web.on(%r{outlooks/cpc_6_10.*/MapServer/0/}, outlook_area("Above", 70, 6, 10))
+      web.on(%r{outlooks/cpc_6_10.*/MapServer/1/}, outlook_area("Below", 40, 6, 10))
+      web.on(%r{outlooks/cpc_8_14.*/MapServer/0/}, { features: [] }) # "equal chances": no area covers the point
+      web.on(%r{outlooks/cpc_8_14.*/MapServer/1/}, outlook_area("Above", 33, 8, 14))
     end
   end
 
   def hour = Time.current.beginning_of_hour
+
+  def outlook_area(cat, prob, from_day, to_day)
+    ms = ->(days) { (Time.current.utc.beginning_of_day + days.days).to_i * 1000 }
+    { features: [{ attributes: { cat:, prob: prob.to_f, start_date: ms[from_day], end_date: ms[to_day] } }] }
+  end
 
   def period(name, start, length)
     { name:, startTime: start.iso8601, endTime: (start + length).iso8601, isDaytime: false, temperature: 30,

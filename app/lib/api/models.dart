@@ -71,11 +71,31 @@ class DayForecast {
   final Map<String, dynamic> j;
 
   String get name => j['name'] as String? ?? '';
+  DateTime? get start => _t(j['start']);
   int? get temperature => _i(j['temperature']);
   int get precipChance => _i(j['precip_chance']) ?? 0;
   String get conditions => j['conditions'] as String? ?? '';
   String get details => j['details'] as String? ?? '';
   bool get daytime => j['daytime'] == true;
+}
+
+/// One part of NOAA's 6-10 or 8-14 day outlook: not a forecast, but the chance of being above or below normal.
+class OutlookPart {
+  OutlookPart(this.j);
+  final Map<String, dynamic> j;
+  String get category => j['category'] as String? ?? 'EC'; // Above, Below, Normal, or EC (equal chances)
+  String get summary => j['summary'] as String? ?? 'Equal chances';
+  int? get probability => _i(j['probability']);
+}
+
+class OutlookPeriod {
+  OutlookPeriod(this.j);
+  final Map<String, dynamic> j;
+  String get period => j['period'] as String? ?? '';
+  DateTime? get start => j['start'] is String ? DateTime.tryParse(j['start'] as String) : null; // a date, not a moment
+  DateTime? get end => j['end'] is String ? DateTime.tryParse(j['end'] as String) : null;
+  OutlookPart get temperature => OutlookPart(j['temperature'] as Map<String, dynamic>? ?? const {});
+  OutlookPart get precipitation => OutlookPart(j['precipitation'] as Map<String, dynamic>? ?? const {});
 }
 
 class Amount {
@@ -108,24 +128,42 @@ class WeatherReport {
     return a is Map<String, dynamic> ? _list(a[kind]).map(Amount.new).toList() : const [];
   }
 
+  /// NOAA's outlooks for after the 7-day forecast. Empty if they couldn't be fetched.
+  List<OutlookPeriod> get outlook => _list(j['outlook']).map(OutlookPeriod.new).toList();
+
   bool get stale => j['stale'] == true;
   Map<String, String> get errors =>
       (j['errors'] as Map<String, dynamic>? ?? const {}).map((k, v) => MapEntry(k, v.toString()));
 }
 
+/// One radar picture in time. Either a tile address template ({z}/{x}/{y}), or a WMS map service with a time,
+/// which NOAA's MRMS radar uses and which stays sharp however far you zoom in.
 class RadarFrame {
-  RadarFrame(this.time, this.tiles, {required this.future});
+  RadarFrame(this.time, {this.tiles, this.wmsUrl, this.wmsLayers, this.wmsTime, required this.future});
   final DateTime time;
-  final String tiles; // URL template with {z}/{x}/{y}
+  final String? tiles;
+  final String? wmsUrl;
+  final String? wmsLayers;
+  final String? wmsTime;
   final bool future;
+
+  bool get isWms => wmsUrl != null;
+  String get key => tiles ?? '$wmsUrl@$wmsTime';
 }
 
 class Radar {
   Radar(this.frames, this.credit, this.futureError);
 
   factory Radar.fromJson(Map<String, dynamic> j) {
-    RadarFrame frame(Map<String, dynamic> f, bool future) =>
-        RadarFrame(_t(f['time']) ?? DateTime.now(), f['tiles'] as String, future: future);
+    RadarFrame frame(Map<String, dynamic> f, bool future) {
+      final wms = f['wms'] as Map<String, dynamic>?;
+      return RadarFrame(_t(f['time']) ?? DateTime.now(),
+          tiles: f['tiles'] as String?,
+          wmsUrl: wms?['url'] as String?,
+          wmsLayers: wms?['layers'] as String?,
+          wmsTime: wms?['time'] as String?,
+          future: future);
+    }
     return Radar(
       [..._list(j['past']).map((f) => frame(f, false)), ..._list(j['future']).map((f) => frame(f, true))],
       j['credit'] as String? ?? '',
@@ -165,6 +203,8 @@ class DaySummary {
   final String name;
   final DayForecast? day;
   final DayForecast? night;
+
+  DateTime? get date => (day ?? night)?.start;
 
   int? get high => day?.temperature;
   int? get low => night?.temperature;

@@ -147,11 +147,49 @@ class ApiTest < ActionDispatch::IntegrationTest
     travel_to Time.utc(2026, 12, 28, 20, 7)
     fake_web.on(/refd_1080.json/, { model_init_utc: "2026-12-28T18:00:00Z" })
     data = api(:get, "radar")
+    assert_equal "nexrad", data["source"] # NOAA's MRMS isn't answering in this test, so Iowa State fills in
     assert_equal 13, data["past"].size
     assert_equal "2026-12-28T20:00:00.000Z", data["past"].last["time"]
     assert_equal "2026-12-28T20:15:00.000Z", data["future"].first["time"]
     assert_includes data["future"].first["tiles"], "hrrr::REFP-F0135-202612281800/{z}/{x}/{y}.png"
     assert_equal "2026-12-29T12:00:00.000Z", data["future"].last["time"]
+  end
+
+  test "the weeks after the 7-day forecast come from NOAA's outlooks" do
+    sign_in
+    travel_to Time.utc(2026, 12, 30, 15)
+    outlook = api(:get, "weather", lat: 40.7128, lon: -74.0060)["outlook"]
+    assert_equal ["6-10 days", "8-14 days"], outlook.map { _1["period"] }
+    assert_equal({ "category" => "Above", "summary" => "Warmer than normal", "probability" => 70 }, outlook[0]["temperature"])
+    assert_equal "Drier than normal", outlook[0]["precipitation"]["summary"]
+    assert_equal ["2027-01-05", "2027-01-09"], outlook[0].values_at("start", "end")
+    assert_equal({ "category" => "EC", "summary" => "Equal chances", "probability" => nil }, outlook[1]["temperature"])
+    assert_equal "Wetter than normal", outlook[1]["precipitation"]["summary"]
+  end
+
+  test "an outlook outage leaves the rest of the weather alone" do
+    sign_in
+    fake_web.down(/outlooks/)
+    data = api(:get, "weather", lat: 40.7128, lon: -74.0060)
+    assert_nil data["outlook"]
+    assert data["errors"]["outlook"]
+    assert data["daily"]
+  end
+
+  test "past radar is NOAA's MRMS, about every 5 minutes, when its map service answers" do
+    sign_in
+    travel_to Time.utc(2026, 12, 30, 20, 0, 30)
+    times = (0..35).map { |i| (Time.current - 70.minutes + i * 2.minutes).utc.iso8601(3) }
+    fake_web.on(/GetCapabilities/, %(<WMS_Capabilities><Layer><Dimension name="time" default="x" units="ISO8601">#{times.join(',')}</Dimension></Layer></WMS_Capabilities>))
+    fake_web.on(/refd_1080.json/, { model_init_utc: "2026-12-30T18:00:00Z" })
+    data = api(:get, "radar")
+    assert_equal "mrms", data["source"]
+    gaps = data["past"].each_cons(2).map { |a, b| Time.iso8601(b["time"]) - Time.iso8601(a["time"]) }
+    assert gaps.all? { _1.between?(4.5.minutes, 6.minutes) }, gaps.inspect
+    assert Time.iso8601(data["past"].first["time"]) > 66.minutes.ago
+    assert_equal times.last, data["past"].last["wms"]["time"]
+    assert_equal "conus_bref_qcd", data["past"].last["wms"]["layers"]
+    assert Time.iso8601(data["future"].first["time"]) > Time.iso8601(data["past"].last["time"])
   end
 
   test "radar still shows the past hour if the forecast run is missing" do

@@ -16,12 +16,13 @@ class Upstream
   class << self
     attr_writer :transport # swapped out in tests
 
-    def get(url, ttl:, max_stale: 6.hours, headers: {})
+    # parse: turns the raw answer into JSON-friendly data. Defaults to reading JSON; give it a lambda for XML and the like.
+    def get(url, ttl:, max_stale: 6.hours, headers: {}, parse: nil)
       cached = CachedResponse.find_by(url:)
       return result(cached, stale: false) if cached&.fresh?(ttl)
 
       begin
-        body = fetch(url, headers:)
+        body = fetch(url, headers:, parse:)
         CachedResponse.store(url, body)
         Result.new(body:, fetched_at: Time.current, stale: false)
       rescue Unavailable
@@ -32,7 +33,7 @@ class Upstream
     end
 
     # Straight to the source, no cache and no database.
-    def fetch(url, headers: {})
+    def fetch(url, headers: {}, parse: nil)
       response = request(url, headers)
       if [301, 302, 307, 308].include?(response.status) && response.location
         target = URI.join(url, response.location)
@@ -42,7 +43,7 @@ class Upstream
       end
 
       case response.status
-      when 200 then JSON.parse(response.body)
+      when 200 then parse ? parse.call(response.body) : JSON.parse(response.body)
       when 400, 404 then raise NotFound, "#{host(url)} has nothing for that location"
       else raise Unavailable, "#{host(url)} answered #{response.status}"
       end

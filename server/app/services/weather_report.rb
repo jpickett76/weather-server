@@ -19,6 +19,7 @@ class WeatherReport
       hourly: section(:hourly) { hourly(location) },
       daily: section(:daily) { daily(location) },
       amounts: section(:amounts) { amounts(location) },
+      outlook: section(:outlook) { Outlook.new(@point).as_json }, # days 6-14: warmer/colder, wetter/drier than normal
       stale: @stale,
       errors:,
       generated_at: Time.current.iso8601

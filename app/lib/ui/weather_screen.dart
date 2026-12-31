@@ -113,8 +113,11 @@ class _WeatherScreenState extends State<WeatherScreen> {
         ),
       const _Section('Hourly'),
       if (hourly == null) Text('The hourly forecast isn\'t available: ${r.errors['hourly'] ?? ''}') else HourlyStrip(hourly),
-      const _Section('7 days'),
-      if (days == null) Text('The 7-day forecast isn\'t available: ${r.errors['daily'] ?? ''}') else DayStrip(days),
+      _Section(r.outlook.isEmpty ? '7 days' : 'Next 2 weeks'),
+      if (days == null)
+        Text('The 7-day forecast isn\'t available: ${r.errors['daily'] ?? ''}')
+      else
+        DayStrip(days, outlook: r.outlook),
       Padding(
         padding: const EdgeInsets.all(12),
         child: Text('From ${from.server.label} · National Weather Service', style: text.bodySmall, textAlign: TextAlign.center),

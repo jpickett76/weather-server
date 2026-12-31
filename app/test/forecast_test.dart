@@ -51,4 +51,48 @@ void main() {
     expect(parseCoordinates('Linn, KS'), isNull);
     expect(parseCoordinates('95, 10'), isNull);
   });
+
+  test('reads both kinds of radar frame: NOAA MRMS (WMS) and tile templates', () {
+    final r = Radar.fromJson({
+      'past': [
+        {'time': '2026-12-30T23:51:48.000Z', 'wms': {'url': 'https://noaa.example/ows', 'layers': 'conus_bref_qcd', 'time': '2026-12-30T23:51:48.000Z'}},
+      ],
+      'future': [
+        {'time': '2026-12-31T00:00:00.000Z', 'tiles': 'https://iem.example/{z}/{x}/{y}.png'},
+      ],
+      'credit': 'Radar: NOAA MRMS',
+    });
+    expect(r.frames.first.isWms, isTrue);
+    expect(r.frames.first.wmsTime, '2026-12-30T23:51:48.000Z');
+    expect(r.frames.first.future, isFalse);
+    expect(r.frames.last.isWms, isFalse);
+    expect(r.frames.last.future, isTrue);
+    expect(r.frames.map((f) => f.key).toSet().length, 2);
+  });
+
+  test('reads the 6-14 day outlook, including "equal chances"', () {
+    final report = WeatherReport({
+      'outlook': [
+        {
+          'period': '6-10 days', 'start': '2027-01-05', 'end': '2027-01-09',
+          'temperature': {'category': 'Above', 'summary': 'Warmer than normal', 'probability': 70},
+          'precipitation': {'category': 'EC', 'summary': 'Equal chances', 'probability': null},
+        }
+      ],
+    });
+    final o = report.outlook.single;
+    expect(o.start, DateTime(2027, 1, 5));
+    expect(o.temperature.summary, 'Warmer than normal');
+    expect(o.temperature.probability, 70);
+    expect(o.precipitation.category, 'EC');
+    expect(o.precipitation.probability, isNull);
+    expect(WeatherReport({}).outlook, isEmpty);
+  });
+
+  test('each day card knows its date', () {
+    final days = DaySummary.fromPeriods([
+      DayForecast({'name': 'Thursday', 'start': '2027-01-01T06:00:00-06:00', 'daytime': true, 'temperature': 40, 'conditions': 'Sunny'}),
+    ]);
+    expect(days.single.date!.toUtc(), DateTime.utc(2027, 1, 1, 12));
+  });
 }
