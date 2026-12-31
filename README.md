@@ -10,7 +10,7 @@ alerts keep coming when one loses power (see [Run more than one server](#run-mor
 |---|---|
 | Current conditions, hourly and 7-day forecast, rain and snow totals | National Weather Service |
 | Watches, warnings and advisories, pushed to phones | National Weather Service, checked every minute |
-| Past hour of radar | NOAA MRMS (Iowa State's NEXRAD copy as a backup) |
+| Past hour of radar, coloured as rain, snow or hail | NOAA MRMS reflectivity and precipitation type (Iowa State's NEXRAD copy as a backup) |
 | 18 hours of future radar in 15-minute steps | NOAA's HRRR model, hosted by Iowa State University |
 | 6-14 day outlook: warmer or colder, wetter or drier than normal | NOAA Climate Prediction Center |
 | Severe storm risk, today and the next two days | NOAA Storm Prediction Center |
@@ -173,4 +173,6 @@ The tests also run on GitHub for every push and pull request.
 MIT for the code. The government data is public domain. Please credit the Iowa Environmental Mesonet for radar tiles.
 The pressure forecast comes through Open-Meteo, which is free for non-commercial use and asks for credit (the app shows
 it); see their [terms](https://open-meteo.com/en/terms) before using this commercially. Place search uses OpenStreetMap's
-Nominatim, under its [usage policy](https://operations.osmfoundation.org/policies/nominatim/).
+Nominatim, under its [usage policy](https://operations.osmfoundation.org/policies/nominatim/). The radar's base map is
+CARTO's free basemap tiles, © OpenStreetMap contributors © CARTO, under CARTO's
+[terms](https://carto.com/basemaps).

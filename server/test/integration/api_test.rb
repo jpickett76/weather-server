@@ -189,6 +189,7 @@ class ApiTest < ActionDispatch::IntegrationTest
     assert Time.iso8601(data["past"].first["time"]) > 66.minutes.ago
     assert_equal times.last, data["past"].last["wms"]["time"]
     assert_equal "conus_bref_qcd", data["past"].last["wms"]["layers"]
+    assert_equal ["conus_pcpn_typ", times.last], data["past"].last["type_wms"].values_at("layers", "time") # rain or snow, same moment
     assert Time.iso8601(data["future"].first["time"]) > Time.iso8601(data["past"].last["time"])
   end
 

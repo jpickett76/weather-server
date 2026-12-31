@@ -12,6 +12,10 @@ class RadarFrames
   LATEST_RUN = "#{HOST}/data/gis/images/4326/hrrr/refd_1080.json"
   MRMS = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows"
   MRMS_LAYER = "conus_bref_qcd"
+  # What's falling (rain, snow, hail) for the same moment. The app colours the radar with it. Its times are a little
+  # different from the strength layer's, but NOAA's service answers with the nearest time it has.
+  MRMS_TYPE = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_pcpn_typ/ows"
+  MRMS_TYPE_LAYER = "conus_pcpn_typ"
   STEP = 5.minutes # spacing between frames in the past hour
 
   def as_json(*)
@@ -75,7 +79,10 @@ class RadarFrames
     end
     return if picked.size < 3
 
-    [picked.map { |t| { time: t, wms: { url: MRMS, layers: MRMS_LAYER, time: t.utc.iso8601(3) } } }, "mrms"]
+    [picked.map do |t|
+      { time: t, wms: { url: MRMS, layers: MRMS_LAYER, time: t.utc.iso8601(3) },
+        type_wms: { url: MRMS_TYPE, layers: MRMS_TYPE_LAYER, time: t.utc.iso8601(3) } }
+    end, "mrms"]
   rescue Upstream::Error, ArgumentError
     nil
   end

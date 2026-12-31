@@ -164,12 +164,14 @@ class WeatherReport {
 /// One radar picture in time. Either a tile address template ({z}/{x}/{y}), or a WMS map service with a time,
 /// which NOAA's MRMS radar uses and which stays sharp however far you zoom in.
 class RadarFrame {
-  RadarFrame(this.time, {this.tiles, this.wmsUrl, this.wmsLayers, this.wmsTime, required this.future});
+  RadarFrame(this.time, {this.tiles, this.wmsUrl, this.wmsLayers, this.wmsTime, this.typeUrl, this.typeLayers, required this.future});
   final DateTime time;
   final String? tiles;
   final String? wmsUrl;
   final String? wmsLayers;
   final String? wmsTime;
+  final String? typeUrl; // NOAA's precipitation type (rain, snow, hail) for the same moment, when available
+  final String? typeLayers;
   final bool future;
 
   bool get isWms => wmsUrl != null;
@@ -182,11 +184,14 @@ class Radar {
   factory Radar.fromJson(Map<String, dynamic> j) {
     RadarFrame frame(Map<String, dynamic> f, bool future) {
       final wms = f['wms'] as Map<String, dynamic>?;
+      final type = f['type_wms'] as Map<String, dynamic>?;
       return RadarFrame(_t(f['time']) ?? DateTime.now(),
           tiles: f['tiles'] as String?,
           wmsUrl: wms?['url'] as String?,
           wmsLayers: wms?['layers'] as String?,
           wmsTime: wms?['time'] as String?,
+          typeUrl: type?['url'] as String?,
+          typeLayers: type?['layers'] as String?,
           future: future);
     }
     return Radar(
