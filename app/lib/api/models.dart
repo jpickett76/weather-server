@@ -351,3 +351,15 @@ class Basemap {
   List<String> get subdomains => (j['subdomains'] as List? ?? const []).cast<String>();
   String get credit => j['credit'] as String? ?? '© OpenStreetMap contributors';
 }
+
+/// This phone's record on one server.
+class DeviceInfo {
+  DeviceInfo(this.j);
+  final Map<String, dynamic> j;
+  String? get name => (j['name'] as String?)?.trim().isEmpty ?? true ? null : j['name'] as String;
+  Map<String, dynamic>? get _invite => j['invite'] as Map<String, dynamic>?;
+  String? get inviteLabel => _invite?['label'] as String?;
+  int? get inviteUsed => _i(_invite?['used']);
+  int? get inviteMax => _i(_invite?['max']);
+  bool get hasInvite => _invite != null;
+}

@@ -30,6 +30,12 @@ module V1
 
     private
 
-    def summary = { id: current_device.id, name: current_device.name, platform: current_device.platform, push_enabled: current_device.push_token.present? }
+    # The invite's label and how full it is, so someone can tell whether there's room to share the code. Never the
+    # other phones on it: a shared family code shouldn't show who else is using the server.
+    def summary
+      invite = current_device.invite
+      { id: current_device.id, name: current_device.name, platform: current_device.platform, push_enabled: current_device.push_token.present?,
+        invite: invite && { label: invite.label, used: invite.uses, max: invite.max_uses, expires_at: invite.expires_at } }
+    end
   end
 end

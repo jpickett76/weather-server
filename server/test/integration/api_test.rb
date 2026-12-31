@@ -356,6 +356,29 @@ class ApiTest < ActionDispatch::IntegrationTest
     ENV.delete("CARTO_BASEMAP_API_KEY")
   end
 
+  test "a phone sees its invite's label and how full it is, can rename itself, and never sees other phones" do
+    invite = Invite.create!(label: "Family", max_uses: 5)
+    tokens = %w[ios android].map do |platform|
+      post "/v1/devices", params: { invite_code: invite.code, platform:, name: "#{platform} phone" }, as: :json
+      response.parsed_body["token"]
+    end
+    @token = tokens.first
+    me = api(:get, "device")
+    assert_equal({ "label" => "Family", "used" => 2, "max" => 5, "expires_at" => nil }, me["invite"])
+    assert_equal "ios phone", me["name"]
+    assert_not me.to_s.include?("android phone")
+
+    api :patch, "device", name: "Jon's iPhone"
+    assert_equal "Jon's iPhone", api(:get, "device")["name"]
+    api :patch, "device", name: "x" * 81
+    assert_response :unprocessable_content
+  end
+
+  test "a phone registered without an invite has no invite details" do
+    sign_in
+    assert_nil api(:get, "device")["invite"]
+  end
+
   test "a map layer service that's down is simply left out" do
     sign_in
     fake_web.down(/natl_fcst_wx_chart/)

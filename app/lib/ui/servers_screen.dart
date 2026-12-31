@@ -21,7 +21,11 @@ class ServersScreen extends StatelessWidget {
       listenable: app,
       builder: (context, _) => Scaffold(
         appBar: AppBar(title: const Text('Servers'), actions: [
-          IconButton(tooltip: 'Check again', icon: const Icon(Icons.refresh), onPressed: app.checkServers),
+          IconButton(
+            tooltip: 'Check again',
+            icon: const Icon(Icons.refresh),
+            onPressed: () => Future.wait([app.checkServers(), app.loadDevices()]),
+          ),
         ]),
         floatingActionButton: FloatingActionButton.extended(
           icon: const Icon(Icons.add),
@@ -29,6 +33,15 @@ class ServersScreen extends StatelessWidget {
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AddServerScreen(app))),
         ),
         body: ListView(padding: const EdgeInsets.only(bottom: 88), children: [
+          Card(
+            margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: ListTile(
+              leading: const Icon(Icons.smartphone),
+              title: Text(app.deviceName ?? 'This phone has no name'),
+              subtitle: const Text('The name the people running your servers see for this phone'),
+              trailing: TextButton(onPressed: () => _rename(context), child: const Text('Rename')),
+            ),
+          ),
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: Text('The app uses whichever server answers. With servers in two places, '
@@ -41,6 +54,35 @@ class ServersScreen extends StatelessWidget {
   }
 }
 
+extension on ServersScreen {
+  Future<void> _rename(BuildContext context) async {
+    final controller = TextEditingController(text: app.deviceName ?? '');
+    final name = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Name this phone'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 80,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(hintText: 'Jon\'s iPhone'),
+          onSubmitted: (v) => Navigator.pop(c, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, controller.text), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (name == null || name.trim().isEmpty) return;
+    final failed = await app.renameDevice(name);
+    if (context.mounted && failed.isNotEmpty) {
+      showMessage(context, 'Renamed, but ${failed.map((s) => s.label).join(', ')} didn\'t answer. Try again later.');
+    }
+  }
+}
+
 class _ServerTile extends StatelessWidget {
   const _ServerTile(this.app, this.server);
   final AppState app;
@@ -50,6 +92,11 @@ class _ServerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final h = app.health[server.url];
     final syncError = app.syncErrors[server.url];
+    final device = app.devices[server.url];
+    final invite = device == null || !device.hasInvite
+        ? null
+        : 'Joined with the ${device.inviteLabel == null ? 'invite' : '"${device.inviteLabel}"'} code'
+            '${device.inviteMax == null ? '' : ' · ${device.inviteUsed} of ${device.inviteMax} phones'}';
     final colors = Theme.of(context).colorScheme;
     final (icon, color, line) = switch (h) {
       null => (Icons.help_outline, colors.outline, 'Not checked yet'),
@@ -62,7 +109,12 @@ class _ServerTile extends StatelessWidget {
     return ListTile(
       leading: Icon(icon, color: color),
       title: Text(server.label),
-      subtitle: Text([Uri.parse(server.url).host, line, if (syncError != null) 'Places not copied yet: $syncError'].join('\n')),
+      subtitle: Text([
+        Uri.parse(server.url).host,
+        line,
+        ?invite,
+        if (syncError != null) 'Places not copied yet: $syncError',
+      ].join('\n')),
       isThreeLine: true,
       trailing: IconButton(
         tooltip: 'Remove',

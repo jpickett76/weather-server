@@ -18,6 +18,7 @@ class FakeServer {
   final Map<int, Map<String, dynamic>> places = {};
   int _nextId = 1;
   int weatherCalls = 0;
+  String? deviceName;
   final tokens = <String>{};
 
   http.Response handle(http.Request r) {
@@ -35,6 +36,13 @@ class FakeServer {
       return _json({'error': 'This phone isn\'t registered.'}, 401);
     }
     if (path == '/v1/device' && r.method == 'DELETE') return http.Response('', 204);
+    if (path == '/v1/device' && r.method == 'GET') {
+      return _json({'id': 7, 'name': deviceName, 'invite': {'label': 'Family', 'used': 2, 'max': 5}});
+    }
+    if (path == '/v1/device' && r.method == 'PATCH') {
+      deviceName = (jsonDecode(r.body) as Map<String, dynamic>)['name'] as String?;
+      return _json({'id': 7, 'name': deviceName});
+    }
     if (path == '/v1/weather') {
       weatherCalls++;
       if (r.url.queryParameters['lat'] == '0.0') return _json({'error': 'The National Weather Service doesn\'t cover that location'}, 404);
@@ -222,5 +230,24 @@ void main() {
     expect(home.weatherCalls, greaterThan(calls));
     await app.selectPlace(first);
     feed.dispose();
+  });
+
+  test('shows how full the invite is, and renames the phone on every server', () async {
+    await app.addServer('home.example.com', 'GOOD', platform: 'ios');
+    await app.addServer('brother.example.com', 'GOOD', platform: 'ios');
+    await app.loadDevices();
+    final d = app.devices['https://home.example.com']!;
+    expect([d.inviteLabel, d.inviteUsed, d.inviteMax], ['Family', 2, 5]);
+    expect(app.deviceName, isNull);
+
+    brother.up = false;
+    final failed = await app.renameDevice('  Jon\'s iPhone ');
+    expect(failed.map((s) => s.label), ['Brother']);
+    expect(home.deviceName, 'Jon\'s iPhone');
+    expect(app.deviceName, 'Jon\'s iPhone');
+
+    brother.up = true;
+    expect(await app.renameDevice('Jon\'s iPhone'), isEmpty);
+    expect(brother.deviceName, 'Jon\'s iPhone');
   });
 }

@@ -81,6 +81,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     await reloadIfUpdated(); // web only: if a newer version was published, load it
     await widget.app.checkServers();
     await widget.app.syncAllPlaces();
+    await widget.app.loadDevices();
     await feed.load(maxAge: const Duration(minutes: 10)); // fresh weather when you come back to the app
   }
 

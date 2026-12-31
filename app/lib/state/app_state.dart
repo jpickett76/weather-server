@@ -107,6 +107,7 @@ class AppState extends ChangeNotifier {
   final List<SavedPlace> places = [];
   final Map<String, ServerHealth> health = {};
   final Map<String, String> syncErrors = {}; // server URL -> why places couldn't be copied there
+  final Map<String, DeviceInfo> devices = {}; // server URL -> this phone's record there (name, invite)
   String? selectedPlaceKey;
   bool loaded = false;
 
@@ -165,11 +166,41 @@ class AppState extends ChangeNotifier {
     }
     servers.remove(s);
     health.remove(s.url);
+    devices.remove(s.url);
     syncErrors.remove(s.url);
     for (final p in places) {
       p.serverIds.remove(s.url);
     }
     await _save();
+  }
+
+  /// Fetches this phone's record (name, invite) from every server.
+  Future<void> loadDevices() async {
+    await Future.wait(servers.map((s) async {
+      try {
+        devices[s.url] = await api(s).device();
+      } on ApiException {
+        // Unreachable right now; the Servers tab just won't show the invite details for it.
+      }
+    }));
+    notifyListeners();
+  }
+
+  /// The name this phone goes by. The same name is used on every server.
+  String? get deviceName => devices.values.map((d) => d.name).whereType<String>().firstOrNull;
+
+  /// Renames this phone on every server. Returns the servers it couldn't reach (it's renamed on the rest).
+  Future<List<ServerEntry>> renameDevice(String name) async {
+    final failed = <ServerEntry>[];
+    await Future.wait(servers.map((s) async {
+      try {
+        await api(s).rename(name.trim());
+      } on ApiException {
+        failed.add(s);
+      }
+    }));
+    await loadDevices();
+    return failed;
   }
 
   Future<void> checkServers() async {

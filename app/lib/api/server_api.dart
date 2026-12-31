@@ -52,6 +52,11 @@ class ServerApi {
 
   Future<void> unregister() => _send('DELETE', '/v1/device');
 
+  /// This phone as the server sees it: its name, and the invite it joined with (label and how full it is).
+  Future<DeviceInfo> device() async => DeviceInfo(await _send('GET', '/v1/device') as Map<String, dynamic>);
+
+  Future<void> rename(String name) => _send('PATCH', '/v1/device', body: {'name': name});
+
   Future<void> setPushToken(String? pushToken) => _send('PATCH', '/v1/device', body: {'push_token': pushToken});
 
   Future<void> testPush() => _send('POST', '/v1/device/test_push');
