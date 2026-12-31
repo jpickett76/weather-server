@@ -281,13 +281,40 @@ class ApiTest < ActionDispatch::IntegrationTest
     ENV.delete("AIRNOW_API_KEY")
   end
 
-  test "radar offers warning, storm risk and hurricane map layers" do
+  test "radar map layers are found by name, not by NOAA's layer numbers" do
     sign_in
-    overlays = api(:get, "radar")["overlays"]
-    assert_equal %w[warnings storm_risk tropical], overlays.map { _1["id"] }
-    assert_equal [true, false, false], overlays.map { _1["on"] }
-    assert_equal "6,7,8,9", overlays.last["layers"].split(",").sort.join(",")
-    assert overlays.all? { _1["url"].end_with?("/WMSServer") && _1["url"].include?("/services/") && !_1["url"].include?("/rest/") }
+    overlays = api(:get, "radar")["overlays"].index_by { _1["id"] }
+    assert_equal %w[warnings fronts fronts_2 fronts_3 storm_risk tropical], overlays.keys
+    assert_equal ["warnings"], overlays.values.select { _1["on"] }.map { _1["id"] }
+    assert_equal "0", overlays["warnings"]["layers"] # watches too, not "CurrentWarnings"
+    assert_equal "34,35", overlays["fronts"]["layers"]
+    assert_equal "22,23", overlays["fronts_2"]["layers"]
+    assert_equal "25", overlays["storm_risk"]["layers"]
+    assert_equal "26,27,28,29", overlays["tropical"]["layers"]
+    assert overlays.values.all? { _1["url"].end_with?("/MapServer/WMSServer") && !_1["url"].include?("/rest/") }
+  end
+
+  test "current conditions say whether pressure is rising or falling over 3 hours" do
+    sign_in
+    ob = ->(ago, pa) { { properties: { timestamp: (20.minutes.ago - ago).iso8601, barometricPressure: { value: pa } } } }
+    fake_web.on(%r{KNYC/observations\?limit}, { features: [ob[0, 101_325], ob[1.hour, 101_400], ob[3.hours, 101_600], ob[5.hours, 101_700]] })
+    current = api(:get, "weather", lat: 40.7128, lon: -74.0060)["current"]
+    assert_equal "falling", current["pressure_trend"]
+    assert_equal(-0.08, current["pressure_change_inhg"])
+  end
+
+  test "no pressure history means no trend, not an error" do
+    sign_in
+    data = api(:get, "weather", lat: 40.7128, lon: -74.0060)
+    assert data["current"]
+    assert_nil data["current"]["pressure_trend"]
+  end
+
+  test "a map layer service that's down is simply left out" do
+    sign_in
+    fake_web.down(/natl_fcst_wx_chart/)
+    ids = api(:get, "radar")["overlays"].map { _1["id"] }
+    assert_equal %w[warnings storm_risk tropical], ids
   end
 
   test "the web app can call from another address" do

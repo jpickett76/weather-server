@@ -25,29 +25,44 @@ class RadarFrames
   private
 
   # Extra map layers the app can switch on over the radar, all NOAA WMS services.
+  # A WMS service numbers its layers differently from the same service's REST listing (often in reverse), so each
+  # layer is found by its title in the WMS service's own GetCapabilities, never by a hard-coded number.
   OVERLAYS = "https://mapservices.weather.noaa.gov"
-  NHC = "#{OVERLAYS}/tropical/rest/services/tropical/NHC_tropical_weather/MapServer"
+  OVERLAY_LIST = [
+    { id: "warnings", name: "Warnings and watches", on: true,
+      service: "eventdriven/services/WWA/watch_warn_adv", titles: /\AWatchesWarnings\z/ },
+    { id: "fronts", name: "Fronts, highs and lows today", on: false,
+      service: "vector/services/outlooks/natl_fcst_wx_chart", titles: /\ADay 1 (Fronts|Highs and Lows)\z/ },
+    { id: "fronts_2", name: "Fronts, highs and lows tomorrow", on: false,
+      service: "vector/services/outlooks/natl_fcst_wx_chart", titles: /\ADay 2 (Fronts|Highs and Lows)\z/ },
+    { id: "fronts_3", name: "Fronts, highs and lows in 2 days", on: false,
+      service: "vector/services/outlooks/natl_fcst_wx_chart", titles: /\ADay 3 (Fronts|Highs and Lows)\z/ },
+    { id: "storm_risk", name: "Severe storm risk today", on: false,
+      service: "vector/services/outlooks/SPC_wx_outlks", titles: /\ADay 1 Categorical Outlook\z/ },
+    # NHC keeps separate layers for each storm "slot" (AT1-AT5, EP1-EP5, CP1-CP5); show them all.
+    { id: "tropical", name: "Hurricanes", on: false,
+      service: "tropical/services/tropical/NHC_tropical_weather", titles: /Forecast (Cone|Track|Points)\z|Watch-Warning\z/ }
+  ].freeze
 
   def overlays
-    list = [
-      { id: "warnings", name: "Warnings and watches", on: true,
-        url: "#{OVERLAYS}/eventdriven/services/WWA/watch_warn_adv/MapServer/WMSServer", layers: "1" },
-      { id: "storm_risk", name: "Severe storm risk today", on: false,
-        url: "#{OVERLAYS}/vector/services/outlooks/SPC_wx_outlks/MapServer/WMSServer", layers: "1" }
-    ]
-    hurricane_layers = tropical_layers
-    list << { id: "tropical", name: "Hurricanes", on: false, url: NHC.sub("/rest/services/", "/services/") + "/WMSServer", layers: hurricane_layers } if hurricane_layers
-    list
+    OVERLAY_LIST.filter_map do |o|
+      url = "#{OVERLAYS}/#{o[:service]}/MapServer/WMSServer"
+      names = wms_layers(url).select { |_, title| title.match?(o[:titles]) }.map(&:first)
+      { id: o[:id], name: o[:name], on: o[:on], url:, layers: names.join(",") } if names.any?
+    end
   end
 
-  # NHC keeps separate layers for each storm "slot" (AT1-AT5, EP1-EP5, CP1-CP5). Ask which are the cones, tracks,
-  # forecast points and coastal warnings, so every active storm shows.
-  def tropical_layers
-    layers = Upstream.get("#{NHC}?f=json", ttl: 1.day, max_stale: 30.days).body.fetch("layers", [])
-    ids = layers.select { _1["name"].to_s.match?(/Forecast (Cone|Track|Points)|Watch-Warning/) }.map { _1["id"] }
-    ids.join(",").presence
-  rescue Upstream::Error, KeyError
-    nil
+  # [[name, title], ...] for every layer a WMS service offers. Layer lists rarely change, so they're kept a day.
+  def wms_layers(url)
+    Upstream.get("#{url}?request=GetCapabilities&service=WMS", ttl: 1.day, max_stale: 30.days,
+                 headers: { "Accept" => "*/*" }, parse: ->(xml) { layer_titles(xml) }).body
+  rescue Upstream::Error
+    []
+  end
+
+  def layer_titles(xml)
+    cdata = ->(s) { s.to_s.sub(/\A<!\[CDATA\[/, "").sub(/\]\]>\z/, "").strip }
+    xml.scan(%r{<Layer[^>]*>\s*<Name>(.*?)</Name>\s*<Title>(.*?)</Title>}m).map { |n, t| [cdata[n], cdata[t]] }
   end
 
   # The last hour of MRMS times, about 5 minutes apart, newest last. nil if NOAA's map service isn't answering.

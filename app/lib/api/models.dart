@@ -48,6 +48,7 @@ class CurrentConditions {
   int? get gustMph => _i(j['gust_mph']);
   num? get windDirection => j['wind_direction'] as num?;
   double? get pressure => _d(j['pressure_inhg']);
+  String? get pressureTrend => j['pressure_trend'] as String?; // rising, falling, steady (over 3 hours)
   double? get visibility => _d(j['visibility_miles']);
   String get stationName => j['station_name'] as String? ?? j['station'] as String? ?? '';
   DateTime? get observedAt => _t(j['observed_at']);
@@ -64,6 +65,11 @@ class HourForecast {
   String get wind => '${j['wind_direction'] ?? ''} ${j['wind'] ?? ''}'.trim();
   int? get gustMph => _i(j['gust_mph']);
   int? get humidity => _i(j['humidity']);
+  /// NWS writes wind as "10 mph" or "10 to 15 mph"; this is the higher number.
+  int? get windMph {
+    final numbers = RegExp(r'\d+').allMatches('${j['wind'] ?? ''}').map((m) => int.parse(m[0]!));
+    return numbers.isEmpty ? null : numbers.reduce((a, b) => a > b ? a : b);
+  }
   String get conditions => j['conditions'] as String? ?? '';
   bool get daytime => j['daytime'] == true;
 }

@@ -57,7 +57,7 @@ class WeatherReport
       reading = use(Upstream.get("#{Nws::BASE}/stations/#{id}/observations/latest", ttl: 5.minutes))["properties"]
       next if reading.dig("temperature", "value").nil? || Time.iso8601(reading["timestamp"]) < 2.hours.ago
 
-      return observation(reading, id, station.dig("properties", "name"))
+      return observation(reading, id, station.dig("properties", "name")).merge(pressure_trend(id, reading))
     rescue Upstream::Error
       next
     end
@@ -75,6 +75,25 @@ class WeatherReport
       wind_direction: value["windDirection"], pressure_inhg: Units.inches_of_mercury(value["barometricPressure"]),
       visibility_miles: Units.miles(value["visibility"])
     }
+  end
+
+  # Rising, falling or steady over the last 3 hours, the way a barometer is read. NWS doesn't forecast pressure for
+  # a point, so this is the best local guide; the highs and lows on the map show where it's heading.
+  def pressure_trend(station, latest)
+    now = latest.dig("barometricPressure", "value")
+    return {} unless now
+
+    history = Upstream.get("#{Nws::BASE}/stations/#{station}/observations?limit=12", ttl: 10.minutes).body["features"] || []
+    target = Time.iso8601(latest["timestamp"]) - 3.hours
+    earlier = history.map { _1["properties"] }.select { _1.dig("barometricPressure", "value") }
+                     .min_by { (Time.iso8601(_1["timestamp"]) - target).abs }
+    return {} unless earlier && (Time.iso8601(earlier["timestamp"]) - target).abs <= 45.minutes
+
+    change = now - earlier.dig("barometricPressure", "value") # pascals; 100 Pa (1 hPa) in 3 hours is a real change
+    { pressure_trend: change > 100 ? "rising" : change < -100 ? "falling" : "steady",
+      pressure_change_inhg: Units.inches_of_mercury(change) }
+  rescue Upstream::Error, ArgumentError, TypeError
+    {}
   end
 
   def hourly(location)

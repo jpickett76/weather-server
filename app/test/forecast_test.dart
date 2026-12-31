@@ -135,4 +135,13 @@ void main() {
     expect(r.overlays.single.onByDefault, isTrue);
     expect(r.overlays.single.layers, '1');
   });
+
+  test('the hourly curve can show temperature, feels like, humidity, rain or wind', () {
+    final h = HourForecast({'temperature': 30, 'feels_like': 21, 'humidity': 80, 'precip_chance': 40, 'wind': '10 to 15 mph', 'wind_direction': 'NW'});
+    expect(HourlyMetric.values.map((m) => m.of(h)), [30, 21, 80, 40, 15]);
+    expect(HourForecast({'wind': '5 mph'}).windMph, 5);
+    expect(HourForecast({}).windMph, isNull);
+    expect(HourlyMetric.humidity.fixedRange, isTrue);
+    expect(CurrentConditions({'pressure_trend': 'falling'}).pressureTrend, 'falling');
+  });
 }

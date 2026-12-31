@@ -58,14 +58,26 @@ module WeatherFixtures
         { attributes: { label: "SLGT", valid: "202612302000", expire: "202612311200" } }
       ] })
       web.on(/CurrentStorms\.json/, { activeStorms: [] })
-      web.on(%r{NHC_tropical_weather/MapServer\?f=json}, { layers: [
-        { id: 2, name: "Seven-Day: Current Location" }, { id: 7, name: "AT1 Forecast Track" }, { id: 8, name: "AT1 Forecast Cone" },
-        { id: 9, name: "AT1 Watch-Warning" }, { id: 6, name: "AT1 Forecast Points" }, { id: 11, name: "AT1 Past Points" }
-      ] })
+      # WMS layer lists, numbered in reverse like NOAA's real ones, so code that trusts numbers fails.
+      web.on(%r{watch_warn_adv/MapServer/WMSServer\?request=GetCapabilities}, capabilities("0" => "WatchesWarnings", "1" => "CurrentWarnings"))
+      web.on(%r{natl_fcst_wx_chart/MapServer/WMSServer\?request=GetCapabilities}, capabilities(
+        "10" => "Day 3 Fronts", "11" => "Day 3 Highs and Lows", "22" => "Day 2 Fronts", "23" => "Day 2 Highs and Lows",
+        "33" => "Day 1 Rain", "34" => "Day 1 Fronts", "35" => "Day 1 Highs and Lows"
+      ))
+      web.on(%r{SPC_wx_outlks/MapServer/WMSServer\?request=GetCapabilities}, capabilities("1" => "Day 3 Probabilistic Outlook", "25" => "Day 1 Categorical Outlook"))
+      web.on(%r{NHC_tropical_weather/MapServer/WMSServer\?request=GetCapabilities}, capabilities(
+        "26" => "CP5 Watch-Warning", "27" => "CP5 Forecast Cone", "28" => "CP5 Forecast Track", "29" => "CP5 Forecast Points",
+        "30" => "CP5 Past Points", "270" => "Two-Day: Current Location"
+      ))
     end
   end
 
   def hour = Time.current.beginning_of_hour
+
+  def capabilities(layers)
+    items = layers.map { |name, title| "<Layer queryable=\"1\"><Name><![CDATA[#{name}]]></Name><Title><![CDATA[#{title}]]></Title></Layer>" }
+    %(<?xml version="1.0"?><WMS_Capabilities><Capability><Layer><Title>root</Title>#{items.join}</Layer></Capability></WMS_Capabilities>)
+  end
 
   def outlook_area(cat, prob, from_day, to_day)
     ms = ->(days) { (Time.current.utc.beginning_of_day + days.days).to_i * 1000 }

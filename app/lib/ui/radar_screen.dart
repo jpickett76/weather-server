@@ -66,6 +66,7 @@ class _RadarScreenState extends State<RadarScreen> {
                 title: Text(o.name),
                 subtitle: Text(switch (o.id) {
                   'warnings' => 'Tornado, severe storm, flood and winter warnings and watches',
+                  'fronts' || 'fronts_2' || 'fronts_3' => 'Weather Prediction Center: cold, warm and stationary fronts, H and L pressure centers',
                   'storm_risk' => 'Storm Prediction Center: green marginal to magenta high',
                   'tropical' => 'Forecast cones, tracks and coastal warnings',
                   _ => '',

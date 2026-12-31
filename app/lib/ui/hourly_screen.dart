@@ -37,12 +37,20 @@ class HourlyScreen extends StatelessWidget {
   }
 }
 
-class _HourList extends StatelessWidget {
+class _HourList extends StatefulWidget {
   const _HourList(this.hours);
   final List<HourForecast> hours;
 
   @override
+  State<_HourList> createState() => _HourListState();
+}
+
+class _HourListState extends State<_HourList> {
+  HourlyMetric metric = HourlyMetric.temperature;
+
+  @override
   Widget build(BuildContext context) {
+    final hours = widget.hours;
     final text = Theme.of(context).textTheme;
     final last = hours.lastOrNull?.time;
     // Group into days by local date.
@@ -59,7 +67,18 @@ class _HourList extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Swipe through all ${hours.length} hours${last == null ? '' : ', to ${DateFormat('EEEE h a').format(last)}'}',
                 style: text.bodySmall),
-            HourlyStrip(hours, limit: hours.length),
+            const SizedBox(height: 8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
+                for (final m in HourlyMetric.values)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(label: Text(m.label), selected: m == metric, onSelected: (_) => setState(() => metric = m)),
+                  ),
+              ]),
+            ),
+            HourlyStrip(hours, limit: hours.length, metric: metric),
           ]),
         ),
       ),

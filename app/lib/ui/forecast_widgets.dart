@@ -102,7 +102,13 @@ class NowPanel extends StatelessWidget {
               _Fact(Icons.air, 'Wind', '${compass(now.windDirection)} ${now.windMph} mph${now.gustMph != null ? '\ngusts ${now.gustMph}' : ''}'),
             if (now.humidity != null) _Fact(Icons.water_drop_outlined, 'Humidity', '${now.humidity}%'),
             if (today != null && today!.precipChance > 0) _Fact(Icons.umbrella, 'Rain chance', '${today!.precipChance}%'),
-            if (now.pressure != null) _Fact(Icons.speed, 'Pressure', '${now.pressure} in'),
+            if (now.pressure != null)
+              _Fact(Icons.speed, 'Pressure', '${now.pressure} in${switch (now.pressureTrend) {
+                'rising' => ' ↑\nrising',
+                'falling' => ' ↓\nfalling',
+                'steady' => '\nsteady',
+                _ => '',
+              }}'),
             if (now.visibility != null) _Fact(Icons.visibility_outlined, 'Visibility', '${now.visibility} mi'),
           ]),
         ),
@@ -135,10 +141,32 @@ class _Fact extends StatelessWidget {
 }
 
 /// The next 24 hours, swiped sideways: time, icon, a temperature curve, and chance of rain.
+/// What the hourly curve shows.
+enum HourlyMetric {
+  temperature('Temperature', '°'),
+  feelsLike('Feels like', '°'),
+  humidity('Humidity', '%', fixedRange: true),
+  rain('Rain chance', '%', fixedRange: true),
+  wind('Wind', '');
+
+  const HourlyMetric(this.label, this.suffix, {this.fixedRange = false});
+  final String label, suffix;
+  final bool fixedRange; // percentages are drawn on a 0-100 scale so 40% always looks like 40%
+
+  int? of(HourForecast h) => switch (this) {
+        temperature => h.temperature,
+        feelsLike => h.feelsLike ?? h.temperature,
+        humidity => h.humidity,
+        rain => h.precipChance,
+        wind => h.windMph,
+      };
+}
+
 class HourlyStrip extends StatelessWidget {
-  const HourlyStrip(this.hours, {super.key, this.limit = 24});
+  const HourlyStrip(this.hours, {super.key, this.limit = 24, this.metric = HourlyMetric.temperature});
   final List<HourForecast> hours;
   final int limit;
+  final HourlyMetric metric;
 
   static const slot = 64.0;
   static const curveHeight = 64.0;
@@ -173,7 +201,10 @@ class HourlyStrip extends StatelessWidget {
             SizedBox(
               height: curveHeight + 24,
               width: slot * list.length,
-              child: CustomPaint(painter: _TempCurve(list.map((h) => h.temperature).toList(), slot, colors.primary, colors.onSurface)),
+              child: CustomPaint(
+                painter: _TempCurve(list.map(metric.of).toList(), slot, metric == HourlyMetric.rain || metric == HourlyMetric.humidity ? const Color(0xFF1E88E5) : colors.primary,
+                    colors.onSurface, suffix: metric.suffix, fixedRange: metric.fixedRange),
+              ),
             ),
             Row(children: [
               for (final h in list)
@@ -193,16 +224,18 @@ class HourlyStrip extends StatelessWidget {
 }
 
 class _TempCurve extends CustomPainter {
-  _TempCurve(this.temps, this.slot, this.line, this.label);
+  _TempCurve(this.temps, this.slot, this.line, this.label, {this.suffix = '°', this.fixedRange = false});
   final List<int?> temps;
   final double slot;
   final Color line, label;
+  final String suffix;
+  final bool fixedRange;
 
   @override
   void paint(Canvas canvas, Size size) {
     final known = temps.whereType<int>();
     if (known.isEmpty) return;
-    final lo = known.reduce(math.min).toDouble(), hi = known.reduce(math.max).toDouble();
+    final lo = fixedRange ? 0.0 : known.reduce(math.min).toDouble(), hi = fixedRange ? 100.0 : known.reduce(math.max).toDouble();
     const top = 20.0, bottom = 6.0;
     final span = math.max(hi - lo, 1);
     Offset at(int i, int t) => Offset(slot * i + slot / 2, top + (size.height - top - bottom) * (1 - (t - lo) / span));
@@ -219,7 +252,7 @@ class _TempCurve extends CustomPainter {
     for (final (i, p) in points) {
       canvas.drawCircle(p, 3.5, Paint()..color = line);
       final tp = TextPainter(
-        text: TextSpan(text: '${temps[i]}°', style: TextStyle(color: label, fontSize: 13, fontWeight: FontWeight.w600)),
+        text: TextSpan(text: '${temps[i]}$suffix', style: TextStyle(color: label, fontSize: 13, fontWeight: FontWeight.w600)),
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, Offset(p.dx - tp.width / 2, p.dy - tp.height - 4));
@@ -227,7 +260,7 @@ class _TempCurve extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_TempCurve old) => old.temps != temps || old.line != line;
+  bool shouldRepaint(_TempCurve old) => old.temps != temps || old.line != line || old.suffix != suffix;
 }
 
 /// The coming week as cards you swipe sideways. Tap one for the full forecast text.
