@@ -59,6 +59,7 @@ module WeatherFixtures
       ] })
       web.on(/CurrentStorms\.json/, { activeStorms: [] })
       web.on(%r{api\.open-meteo\.com/v1/gfs}, open_meteo_pressure)
+      web.on(%r{files\.airnowtech\.org/airnow/today/reportingarea\.dat}, airnow_file)
       # WMS layer lists, numbered in reverse like NOAA's real ones, so code that trusts numbers fails.
       web.on(%r{watch_warn_adv/MapServer/WMSServer\?request=GetCapabilities}, capabilities("0" => "WatchesWarnings", "1" => "CurrentWarnings"))
       web.on(%r{natl_fcst_wx_chart/MapServer/WMSServer\?request=GetCapabilities}, capabilities(
@@ -81,6 +82,24 @@ module WeatherFixtures
     times = (0...48).map { (start + _1.hours).strftime("%Y-%m-%dT%H:%M") }
     values = (0...48).map { |i| i == 30 ? nil : 1020.0 - i }
     { hourly_units: { pressure_msl: "hPa" }, hourly: { time: times, pressure_msl: values } }
+  end
+
+  # AirNow's public file: one reporting area near the test location, one far away. Dates are relative to today.
+  def airnow_file
+    d = ->(days) { (Date.current + days).strftime("%m/%d/%y") }
+    row = ->(valid, index, type, area, lat, lon, param, aqi, category, action = "No", discussion = "") do
+      [d[type == "F" ? -1 : 0], d[valid], "", "EST", type == "F" ? index + 1 : index, type, "Y", area, area == "New York City" ? "NY" : "CA", lat, lon, param, aqi, category, action, discussion, "Agency"].join("|")
+    end
+    [
+      row[-1, -1, "Y", "New York City", 40.7, -74.0, "PM2.5", 80, "Moderate"], # yesterday: ignored
+      row[0, 0, "O", "New York City", 40.7, -74.0, "OZONE", 35, "Good"],
+      row[0, 0, "O", "New York City", 40.7, -74.0, "PM2.5", 62, "Moderate"],
+      row[0, 0, "F", "New York City", 40.7, -74.0, "OZONE", 40, "Good"],
+      row[0, 0, "F", "New York City", 40.7, -74.0, "PM2.5", "", "Unhealthy for Sensitive Groups", "Yes", "Smoke from fires."],
+      row[1, 1, "F", "New York City", 40.7, -74.0, "OZONE", 30, "Good"],
+      row[-1, -1, "F", "New York City", 40.7, -74.0, "OZONE", 50, "Good"], # yesterday's forecast: ignored
+      row[0, 0, "O", "Los Angeles", 34.05, -118.24, "PM2.5", 155, "Unhealthy"]
+    ].join("\n") + "\n"
   end
 
   def capabilities(layers)

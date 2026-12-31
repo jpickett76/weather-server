@@ -17,7 +17,7 @@ alerts keep coming when one loses power (see [Run more than one server](#run-mor
 | Active hurricanes and tropical storms, with forecast cones on the map | National Hurricane Center |
 | Warnings and watches drawn on the radar map | National Weather Service |
 | Nearby river levels, flood status and river forecasts | NOAA National Water Prediction Service |
-| Air quality now and the next days (optional, free key) | EPA AirNow |
+| Air quality now and the next days | EPA AirNow |
 | Hourly pressure for 16 days | NOAA's GFS model, through [Open-Meteo](https://open-meteo.com) (free for non-commercial use) |
 | Place search by city or ZIP code | OpenStreetMap Nominatim |
 

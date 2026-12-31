@@ -304,6 +304,10 @@ class AirQualityReport {
   AirQualityReport(this.j);
   final Map<String, dynamic> j;
   String? get area => j['area'] as String?;
+  int? get distanceMiles => _i(j['distance_miles']);
+  /// Set when the forecast is for a different (bigger) area than the nearest monitor.
+  String? get forecastArea => j['forecast_area'] as String?;
+  int? get forecastDistanceMiles => _i(j['forecast_distance_miles']);
   AirReading? get current => j['current'] is Map<String, dynamic> ? AirReading(j['current']) : null;
   List<AirReading> get pollutants => _list(j['pollutants']).map(AirReading.new).toList();
   List<AirReading> get forecast => _list(j['forecast']).map(AirReading.new).toList();

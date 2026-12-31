@@ -252,33 +252,40 @@ class ApiTest < ActionDispatch::IntegrationTest
     assert_nil storms.last["category"]
   end
 
-  test "air quality is left out until the server has an AirNow key" do
+  test "air quality comes from AirNow's public file for the nearest reporting area, no key needed" do
     sign_in
-    data = api(:get, "weather", lat: 40.7128, lon: -74.0060)
-    assert_nil data["air_quality"]
-    assert_not data["errors"].key?("air_quality")
-    get "/v1/status"
-    assert_equal false, response.parsed_body["air_quality_enabled"]
+    aq = api(:get, "weather", lat: 40.7128, lon: -74.0060)["air_quality"]
+    assert_equal "New York City, NY", aq["area"]
+    assert_nil aq["forecast_area"] # the same area has forecasts
+    assert_equal 1, aq["distance_miles"]
+    assert_equal({ "aqi" => 62, "level" => 2, "category" => "Moderate", "pollutant" => "Fine particles (smoke, haze)" }, aq["current"])
+    assert_equal %w[Moderate Good], aq["pollutants"].map { _1["category"] }
+    assert_equal [Date.current.iso8601, (Date.current + 1).iso8601], aq["forecast"].map { _1["date"] }
+    today = aq["forecast"].first
+    assert_equal [nil, 3, "Unhealthy for sensitive groups", true, "Smoke from fires."],
+                 today.values_at("aqi", "level", "category", "action_day", "discussion")
+    assert_equal "Good", aq["forecast"].last["category"]
   end
 
-  test "air quality: the worst pollutant decides, now and for each forecast day" do
+  test "the forecast can come from a bigger area nearby when the nearest monitor has none" do
     sign_in
-    ENV["AIRNOW_API_KEY"] = "test-key"
-    row = ->(param, aqi, number, extra = {}) { { ReportingArea: "Topeka", StateCode: "KS", ParameterName: param, AQI: aqi, Category: { Number: number, Name: "x" } }.merge(extra) }
-    fake_web.on(%r{airnowapi.org/aq/observation}, [row["O3", 35, 1], row["PM2.5", 62, 2]])
-    fake_web.on(%r{airnowapi.org/aq/forecast}, [
-      row["O3", 40, 1, DateForecast: "2026-12-31 "], row["PM2.5", -1, 3, DateForecast: "2026-12-31 ", ActionDay: true, Discussion: "Smoke."],
-      row["O3", 30, 1, DateForecast: "2027-01-01 "]
-    ])
-    aq = api(:get, "weather", lat: 40.7128, lon: -74.0060)["air_quality"]
-    assert_equal "Topeka, KS", aq["area"]
-    assert_equal({ "aqi" => 62, "level" => 2, "category" => "Moderate", "pollutant" => "Fine particles (smoke, haze)" }, aq["current"])
-    assert_equal %w[2026-12-31 2027-01-01], aq["forecast"].map { _1["date"] }
-    today = aq["forecast"].first
-    assert_equal [nil, 3, "Unhealthy for sensitive groups", true, "Smoke."], today.values_at("aqi", "level", "category", "action_day", "discussion")
-    assert_match "API_KEY=test-key", fake_web.calls.grep(/airnow/).first
-  ensure
-    ENV.delete("AIRNOW_API_KEY")
+    d = (Date.current).strftime("%m/%d/%y")
+    y = (Date.current - 1).strftime("%m/%d/%y")
+    fake_web.on(/reportingarea\.dat/, [
+      "#{d}|#{d}||CST|0|O|Y|Beatrice|NE|40.27|-96.75|PM2.5|22|Good|No||Agency",
+      "#{y}|#{d}||CST|1|F|Y|Lincoln|NE|40.81|-96.68|PM2.5|30|Good|No||Agency", # issued yesterday, so day 1
+      "#{y}|#{d}||CST|1|F|Y|Far City|NE|43.5|-96.68|PM2.5|90|Moderate|No||Agency"
+    ].join("\n"))
+    aq = api(:get, "weather", lat: 39.68, lon: -97.08)["air_quality"]
+    assert_equal ["Beatrice, NE", "Lincoln, NE", 81], aq.values_at("area", "forecast_area", "forecast_distance_miles")
+    assert_equal ["Good"], aq["forecast"].map { _1["category"] }
+  end
+
+  test "no air quality when no reporting area is within 75 miles" do
+    sign_in
+    data = api(:get, "weather", lat: 45.0, lon: -100.0)
+    assert_nil data["air_quality"]
+    assert_not data["errors"].key?("air_quality")
   end
 
   test "radar map layers are found by name, not by NOAA's layer numbers" do

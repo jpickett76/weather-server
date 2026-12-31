@@ -23,7 +23,7 @@ class WeatherReport
       outlook: section(:outlook) { Outlook.new(@point).as_json }, # days 6-14: warmer/colder, wetter/drier than normal
       storm_outlook: section(:storm_outlook) { StormOutlook.new(@point).as_json }, # SPC severe storm risk, days 1-3
       tropical: section(:tropical) { Tropical.new(@point).as_json }, # active hurricanes and tropical storms
-      air_quality: (section(:air_quality) { AirQuality.new(@point).as_json } if AirQuality.configured?), # null when off
+      air_quality: section(:air_quality) { AirQuality.new(@point).as_json }, # null with no reporting area nearby
       stale: @stale,
       errors:,
       generated_at: Time.current.iso8601

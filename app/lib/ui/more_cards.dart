@@ -127,7 +127,8 @@ class AirQualityCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.only(top: 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _CardTitle(Icons.air, 'Air quality', trailing: air.area == null ? null : Text(air.area!, style: text.bodySmall)),
+        _CardTitle(Icons.air, 'Air quality',
+            trailing: air.area == null ? null : Text('${air.area}${air.distanceMiles == null ? '' : ', ${air.distanceMiles} mi'}', style: text.bodySmall)),
         if (now == null)
           const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 12), child: Text('No air quality monitor reported nearby in the last hour.'))
         else
@@ -135,6 +136,12 @@ class AirQualityCard extends StatelessWidget {
             leading: _AqiBadge(now),
             title: Text(now.category, style: const TextStyle(fontWeight: FontWeight.bold)),
             subtitle: Text('Mostly ${now.pollutant.toLowerCase()}'),
+          ),
+        if (air.forecast.isNotEmpty && air.forecastArea != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Text('Forecast for ${air.forecastArea}${air.forecastDistanceMiles == null ? '' : ', ${air.forecastDistanceMiles} miles away'}',
+                style: text.bodySmall),
           ),
         if (air.forecast.isNotEmpty)
           Padding(

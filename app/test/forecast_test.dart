@@ -107,7 +107,7 @@ void main() {
         {'name': 'Bob', 'kind': 'Tropical storm', 'wind_mph': 50},
       ],
       'air_quality': {
-        'area': 'Topeka, KS',
+        'area': 'Beatrice, NE', 'distance_miles': 44, 'forecast_area': 'Lincoln, NE',
         'current': {'aqi': 62, 'level': 2, 'category': 'Moderate', 'pollutant': 'Fine particles (smoke, haze)'},
         'forecast': [{'date': '2026-12-31', 'level': 3, 'category': 'Unhealthy for sensitive groups', 'action_day': true}],
       },
@@ -115,6 +115,8 @@ void main() {
     expect(r.stormOutlook.map((d) => d.severe), [true, false]);
     expect(r.tropical.map((s) => s.title), ['Category 3 hurricane Ana', 'Tropical storm Bob']);
     expect(r.airQuality!.current!.aqi, 62);
+    expect(r.airQuality!.forecastArea, 'Lincoln, NE');
+    expect(r.airQuality!.distanceMiles, 44);
     expect(r.airQuality!.forecast.single.actionDay, isTrue);
     expect(WeatherReport({}).airQuality, isNull);
 
