@@ -19,6 +19,7 @@ class FakeServer {
   int _nextId = 1;
   int weatherCalls = 0;
   String? deviceName;
+  String? pushToken;
   final tokens = <String>{};
 
   http.Response handle(http.Request r) {
@@ -40,7 +41,9 @@ class FakeServer {
       return _json({'id': 7, 'name': deviceName, 'invite': {'label': 'Family', 'used': 2, 'max': 5}});
     }
     if (path == '/v1/device' && r.method == 'PATCH') {
-      deviceName = (jsonDecode(r.body) as Map<String, dynamic>)['name'] as String?;
+      final body = jsonDecode(r.body) as Map<String, dynamic>;
+      if (body.containsKey('name')) deviceName = body['name'] as String?;
+      if (body.containsKey('push_token')) pushToken = body['push_token'] as String?;
       return _json({'id': 7, 'name': deviceName});
     }
     if (path == '/v1/weather') {
@@ -249,5 +252,27 @@ void main() {
     brother.up = true;
     expect(await app.renameDevice('Jon\'s iPhone'), isEmpty);
     expect(brother.deviceName, 'Jon\'s iPhone');
+  });
+
+  test('the notification address reaches every server, including one that was down or added later', () async {
+    await app.addServer('home.example.com', 'GOOD', platform: 'web');
+    brother.up = false;
+    final failed = await app.setPushToken('fcm-token-1');
+    expect(home.pushToken, 'fcm-token-1');
+    expect(failed, isEmpty); // brother isn't added yet
+
+    brother.up = true;
+    await app.addServer('brother.example.com', 'GOOD', platform: 'web');
+    expect(brother.pushToken, 'fcm-token-1'); // a new server gets it straight away
+
+    home.up = false;
+    expect((await app.setPushToken('fcm-token-2')).map((s) => s.label), ['Home']);
+    home.up = true;
+    expect(await app.syncPushToken(), isEmpty);
+    expect(home.pushToken, 'fcm-token-2');
+
+    final reopened = newApp();
+    await reopened.load();
+    expect(reopened.pushToken, 'fcm-token-2');
   });
 }

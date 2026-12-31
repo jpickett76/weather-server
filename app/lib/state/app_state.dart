@@ -111,6 +111,9 @@ class AppState extends ChangeNotifier {
   String? selectedPlaceKey;
   bool loaded = false;
 
+  /// This phone's notification address (Firebase push token), once alerts are turned on. Every server gets it.
+  String? pushToken;
+
   /// The radar map's look: 'auto' (match the phone's light or dark mode), 'light' or 'dark'.
   String mapStyle = 'auto';
 
@@ -129,6 +132,7 @@ class AppState extends ChangeNotifier {
       places..clear()..addAll((j['places'] as List).cast<Map<String, dynamic>>().map(SavedPlace.fromJson));
       selectedPlaceKey = j['selected'] as String?;
       mapStyle = j['map_style'] as String? ?? 'auto';
+      pushToken = j['push_token'] as String?;
     }
     loaded = true;
     notifyListeners();
@@ -140,6 +144,7 @@ class AppState extends ChangeNotifier {
       'places': places.map((p) => p.toJson()).toList(),
       'selected': selectedPlaceKey,
       'map_style': mapStyle,
+      'push_token': pushToken,
     }));
     notifyListeners();
   }
@@ -159,6 +164,7 @@ class AppState extends ChangeNotifier {
     health[url] = ServerHealth.ok(status);
     await _save();
     await syncPlaces(entry);
+    if (pushToken != null) await _sendPushToken(entry); // alerts were already on: this server sends them too
     return entry;
   }
 
@@ -285,6 +291,31 @@ class AppState extends ChangeNotifier {
     if (selectedPlaceKey == place.key) selectedPlaceKey = places.firstOrNull?.key;
     await _save();
     await syncAllPlaces();
+  }
+
+  /// Saves this phone's notification address and gives it to every server. Returns the servers that didn't answer;
+  /// they get it the next time the app opens (see syncPushToken).
+  Future<List<ServerEntry>> setPushToken(String? token) async {
+    pushToken = token;
+    await _save();
+    return syncPushToken();
+  }
+
+  Future<List<ServerEntry>> syncPushToken() async {
+    final failed = <ServerEntry>[];
+    await Future.wait(servers.map((s) async {
+      if (!await _sendPushToken(s)) failed.add(s);
+    }));
+    return failed;
+  }
+
+  Future<bool> _sendPushToken(ServerEntry s) async {
+    try {
+      await api(s).setPushToken(pushToken);
+      return true;
+    } on ApiException {
+      return false;
+    }
   }
 
   Future<void> setMapStyle(String style) async {

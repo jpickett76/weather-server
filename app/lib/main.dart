@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'state/app_state.dart';
 import 'state/weather_feed.dart';
+import 'push/push.dart';
 import 'update_check.dart';
 import 'ui/hourly_screen.dart';
 import 'ui/places_screen.dart';
@@ -26,6 +27,9 @@ Future<void> main() async {
   runApp(WeatherApp(app));
 }
 
+/// Shows messages (like an alert arriving while the app is open) from anywhere in the app.
+final messenger = GlobalKey<ScaffoldMessengerState>();
+
 class WeatherApp extends StatelessWidget {
   const WeatherApp(this.app, {super.key});
   final AppState app;
@@ -34,6 +38,7 @@ class WeatherApp extends StatelessWidget {
   Widget build(BuildContext context) {
     ThemeData theme(Brightness b) => ThemeData(colorScheme: .fromSeed(seedColor: const Color(0xFF1565C0), brightness: b));
     return MaterialApp(
+      scaffoldMessengerKey: messenger,
       title: 'Weather',
       theme: theme(Brightness.light),
       darkTheme: theme(Brightness.dark),
@@ -62,6 +67,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _wake();
+    startPush(widget.app, (title, body) {
+      messenger.currentState?.showSnackBar(SnackBar(
+        duration: const Duration(seconds: 10),
+        content: Text(body.isEmpty ? title : '$title\n$body'),
+      ));
+    });
   }
 
   @override
@@ -82,6 +93,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     await widget.app.checkServers();
     await widget.app.syncAllPlaces();
     await widget.app.loadDevices();
+    if (widget.app.pushToken != null) await widget.app.syncPushToken(); // a server that was down catches up
     await feed.load(maxAge: const Duration(minutes: 10)); // fresh weather when you come back to the app
   }
 

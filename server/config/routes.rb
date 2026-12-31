@@ -13,5 +13,7 @@ Rails.application.routes.draw do
     get "radar", to: "radar#show"
     get "rivers", to: "rivers#index"
     get "geocode", to: "geocode#index"
+    get "push/config", to: "push#settings"
+    get "push/sw.js", to: "push#service_worker", format: false
   end
 end

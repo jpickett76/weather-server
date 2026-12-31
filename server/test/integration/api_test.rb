@@ -379,6 +379,30 @@ class ApiTest < ActionDispatch::IntegrationTest
     assert_nil api(:get, "device")["invite"]
   end
 
+  test "web push settings and the notification helper come from the server's Firebase settings" do
+    get "/v1/push/config"
+    assert_response :not_found # not set up
+
+    ENV["FIREBASE_WEB_CONFIG"] = { apiKey: "AIza-public", projectId: "demo", messagingSenderId: "123", appId: "1:123:web:abc", extra: "x" }.to_json
+    ENV["FIREBASE_VAPID_KEY"] = "BKey"
+    get "/v1/push/config"
+    assert_response :ok
+    assert_equal({ "apiKey" => "AIza-public", "projectId" => "demo", "messagingSenderId" => "123", "appId" => "1:123:web:abc" }, response.parsed_body["web"])
+    assert_equal "BKey", response.parsed_body["vapid_key"]
+
+    get "/v1/push/sw.js"
+    assert_response :ok
+    assert_match "javascript", response.media_type
+    assert_includes response.body, %("projectId":"demo")
+    assert_includes response.body, "firebasejs/13.4.0/firebase-messaging-compat.js"
+    assert_not_includes response.body, "private_key"
+    get "/v1/status"
+    assert response.parsed_body["web_push"]
+  ensure
+    ENV.delete("FIREBASE_WEB_CONFIG")
+    ENV.delete("FIREBASE_VAPID_KEY")
+  end
+
   test "a map layer service that's down is simply left out" do
     sign_in
     fake_web.down(/natl_fcst_wx_chart/)

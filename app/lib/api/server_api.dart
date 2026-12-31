@@ -61,6 +61,12 @@ class ServerApi {
 
   Future<void> testPush() => _send('POST', '/v1/device/test_push');
 
+  /// The Firebase web settings and web push key this server's alerts use. Public; 404 if web push isn't set up.
+  Future<({Map<String, dynamic> web, String vapidKey})> pushConfig() async {
+    final j = await _send('GET', '/v1/push/config') as Map<String, dynamic>;
+    return (web: j['web'] as Map<String, dynamic>, vapidKey: j['vapid_key'] as String);
+  }
+
   Future<List<Map<String, dynamic>>> places() async =>
       (await _send('GET', '/v1/places') as List).cast<Map<String, dynamic>>();
 

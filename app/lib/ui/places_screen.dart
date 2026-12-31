@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/models.dart';
 import '../api/server_api.dart';
+import '../push/push.dart';
 import '../state/app_state.dart';
 import 'format.dart';
 
@@ -36,6 +37,7 @@ class PlacesScreen extends StatelessWidget {
             : ListView(
                 padding: const EdgeInsets.only(bottom: 88),
                 children: [
+                  AlertsCard(app),
                   for (final p in app.places)
                     ListTile(
                       leading: Icon(p.key == app.selectedPlace?.key ? Icons.place : Icons.place_outlined),
@@ -320,4 +322,85 @@ class _AddPlaceScreenState extends State<AddPlaceScreen> {
   if (m == null) return null;
   final lat = double.parse(m[1]!), lon = double.parse(m[2]!);
   return lat.abs() <= 90 && lon.abs() <= 180 ? (lat, lon) : null;
+}
+
+/// Turns alerts on for this phone, says where they stand, and sends a test.
+class AlertsCard extends StatefulWidget {
+  const AlertsCard(this.app, {super.key});
+  final AppState app;
+
+  @override
+  State<AlertsCard> createState() => _AlertsCardState();
+}
+
+class _AlertsCardState extends State<AlertsCard> {
+  PushState? state;
+  bool busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final s = await pushState(widget.app);
+    if (mounted) setState(() => state = s);
+  }
+
+  Future<void> _turnOn() async {
+    setState(() => busy = true);
+    final problem = await enablePush(widget.app);
+    await _refresh();
+    if (!mounted) return;
+    setState(() => busy = false);
+    showMessage(context, problem ?? 'Alerts are on. You\'ll get warnings for your places on this phone.');
+  }
+
+  Future<void> _test() async {
+    setState(() => busy = true);
+    try {
+      await widget.app.fromAnyServer((api) => api.testPush());
+      if (mounted) showMessage(context, 'Test alert sent. It should arrive in a few seconds.');
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final (icon, title, detail) = switch (state) {
+      null => (Icons.notifications_none, 'Alerts on this phone', 'Checking…'),
+      PushState.on => (Icons.notifications_active, 'Alerts are on', 'Warnings for your places will buzz this phone.'),
+      PushState.off => (Icons.notifications_off_outlined, 'Alerts are off', 'Turn them on to be warned about storms at your places.'),
+      PushState.denied => (Icons.notifications_off, 'Alerts are blocked',
+          'This phone said no to notifications. Allow them in the phone\'s settings for this app, then tap Turn on.'),
+      PushState.needsHomeScreen => (Icons.add_to_home_screen, 'Add to Home Screen for alerts',
+          'On iPhone, alerts only work in the Home Screen app: tap Share, then Add to Home Screen, and open it from there.'),
+      PushState.unsupported => (Icons.notifications_off_outlined, 'Alerts aren\'t available here', 'This browser can\'t receive alerts.'),
+    };
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      color: state == PushState.on ? colors.primaryContainer : null,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 12, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          ListTile(leading: Icon(icon), title: Text(title), subtitle: Text(detail)),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            if (busy) const Padding(padding: EdgeInsets.all(8), child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))),
+            if (state == PushState.on) TextButton(onPressed: busy ? null : _test, child: const Text('Send a test alert')),
+            if (state == PushState.off || state == PushState.denied)
+              FilledButton.icon(onPressed: busy ? null : _turnOn, icon: const Icon(Icons.notifications_active), label: const Text('Turn on alerts')),
+          ]),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 4, 0),
+            child: Text('Keep your phone\'s own emergency alerts on too: this server can go offline.', style: TextStyle(fontSize: 12)),
+          ),
+        ]),
+      ),
+    );
+  }
 }

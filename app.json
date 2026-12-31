@@ -8,6 +8,8 @@
     "SECRET_KEY_BASE": { "generator": "secret" },
     "CONTACT_EMAIL": { "description": "Sent to the National Weather Service so they can reach you" },
     "SERVER_NAME": { "value": "My Weather Server" },
+    "FIREBASE_WEB_CONFIG": { "description": "Firebase web app config (firebaseConfig) as one line of JSON, for web push alerts", "required": false },
+    "FIREBASE_VAPID_KEY": { "description": "Firebase Web Push certificate key, for web push alerts", "required": false },
     "CARTO_BASEMAP_API_KEY": { "description": "Optional free CARTO Basemaps key for the muted radar map: https://carto.com/basemaps/apikey", "required": false },
     "FIREBASE_CREDENTIALS": { "description": "Firebase service account key, base64 on one line. Turns on push alerts.", "required": false }
   }

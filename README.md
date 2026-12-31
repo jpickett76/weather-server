@@ -116,10 +116,18 @@ The server stores each phone's saved places, push token and optional name. No em
 
 ## Turn on push alerts
 
-1. Create a free Firebase project and add your app to it. For iPhones, also upload your Apple push key there.
-2. In Project settings, Service accounts, generate a new private key.
-3. Run `base64 -w0 key.json` and paste the result into `FIREBASE_CREDENTIALS` in `.env`.
-4. Run `docker compose up -d`.
+1. Create a free Firebase project at https://console.firebase.google.com (Google Analytics isn't needed).
+2. **Web push**, which covers iPhones through the Home Screen web app (iOS 16.4 and later) and Android in Chrome:
+   - Add a **web app** to the project, and paste its `firebaseConfig` into `FIREBASE_WEB_CONFIG` in `.env` as one line of
+     JSON, for example `{"apiKey":"...","projectId":"...","messagingSenderId":"...","appId":"..."}`.
+   - In **Project settings, Cloud Messaging, Web Push certificates**, generate a key pair and put the key in
+     `FIREBASE_VAPID_KEY`.
+   - These two are public (every Firebase website sends them to visitors). The server serves the notification helper,
+     `/firebase-messaging-sw.js`, from them.
+3. In **Project settings, Service accounts**, generate a new private key. Run `base64 -w0 key.json`, put the result in
+   `FIREBASE_CREDENTIALS`, and delete the downloaded file. This one is secret.
+4. Run `docker compose up -d`. In the app, **Places, Turn on alerts**, then **Send a test alert**. On an iPhone, add the app
+   to the Home Screen first and open it from there.
 
 Push keys belong to whoever published the app, so running your own server with push means building your own copy
 of the app. Everything else works without them. Never commit the key file.
