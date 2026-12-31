@@ -403,6 +403,19 @@ class ApiTest < ActionDispatch::IntegrationTest
     ENV.delete("FIREBASE_VAPID_KEY")
   end
 
+  test "a test alert can be sent after a delay, so the app can be closed first" do
+    device, @token = phone
+    assert_enqueued_with(job: TestPushJob, args: [device]) do
+      api :post, "device/test_push", delay: 15
+    end
+    assert_response :accepted
+    assert_empty @pushes
+    perform_enqueued_jobs(only: TestPushJob)
+    assert_equal "Test alert", @pushes.sole.dig("notification", "title")
+    api :post, "device/test_push", delay: 9999 # capped at a minute, not refused
+    assert_response :accepted
+  end
+
   test "a map layer service that's down is simply left out" do
     sign_in
     fake_web.down(/natl_fcst_wx_chart/)

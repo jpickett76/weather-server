@@ -19,6 +19,13 @@ module V1
       return problem("This server has no push keys set up", :unprocessable_content) unless Push.configured?
       return problem("Notifications are off on this phone", :unprocessable_content) unless current_device.push_token
 
+      # delay: seconds to wait (up to 60), so the app can be closed first.
+      delay = params[:delay].to_i.clamp(0, 60)
+      if delay.positive?
+        TestPushJob.set(wait: delay.seconds).perform_later(current_device)
+        return head :accepted
+      end
+
       Push.deliver(token: current_device.push_token, title: "Test alert", body: "Weather alerts are working on this phone.")
       head :no_content
     rescue Push::DeadToken

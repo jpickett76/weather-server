@@ -357,11 +357,17 @@ class _AlertsCardState extends State<AlertsCard> {
     showMessage(context, problem ?? 'Alerts are on. You\'ll get warnings for your places on this phone.');
   }
 
-  Future<void> _test() async {
+  Future<void> _test({int delay = 0}) async {
     setState(() => busy = true);
     try {
-      await widget.app.fromAnyServer((api) => api.testPush());
-      if (mounted) showMessage(context, 'Test alert sent. It should arrive in a few seconds.');
+      await widget.app.fromAnyServer((api) => api.testPush(delay: delay));
+      if (mounted) {
+        showMessage(
+            context,
+            delay > 0
+                ? 'Now close the app (swipe it away) and lock your phone. The alert arrives in $delay seconds.'
+                : 'Test alert sent. With the app open it shows here; to see a real notification, use "Test in 15 seconds".');
+      }
     } on ApiException catch (e) {
       if (mounted) showMessage(context, e.message);
     } finally {
@@ -391,7 +397,10 @@ class _AlertsCardState extends State<AlertsCard> {
           ListTile(leading: Icon(icon), title: Text(title), subtitle: Text(detail)),
           Row(mainAxisAlignment: MainAxisAlignment.end, children: [
             if (busy) const Padding(padding: EdgeInsets.all(8), child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))),
-            if (state == PushState.on) TextButton(onPressed: busy ? null : _test, child: const Text('Send a test alert')),
+            if (state == PushState.on) ...[
+              TextButton(onPressed: busy ? null : () => _test(), child: const Text('Test now')),
+              FilledButton.tonal(onPressed: busy ? null : () => _test(delay: 15), child: const Text('Test in 15 seconds')),
+            ],
             if (state == PushState.off || state == PushState.denied)
               FilledButton.icon(onPressed: busy ? null : _turnOn, icon: const Icon(Icons.notifications_active), label: const Text('Turn on alerts')),
           ]),

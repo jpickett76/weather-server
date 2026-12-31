@@ -59,7 +59,8 @@ class ServerApi {
 
   Future<void> setPushToken(String? pushToken) => _send('PATCH', '/v1/device', body: {'push_token': pushToken});
 
-  Future<void> testPush() => _send('POST', '/v1/device/test_push');
+  /// Sends this phone a test alert, now or after [delay] seconds (time to close the app and see a real notification).
+  Future<void> testPush({int delay = 0}) => _send('POST', '/v1/device/test_push', body: {if (delay > 0) 'delay': delay});
 
   /// The Firebase web settings and web push key this server's alerts use. Public; 404 if web push isn't set up.
   Future<({Map<String, dynamic> web, String vapidKey})> pushConfig() async {
