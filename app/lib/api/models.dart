@@ -133,6 +133,15 @@ class WeatherReport {
   /// NOAA's outlooks for after the 7-day forecast. Empty if they couldn't be fetched.
   List<OutlookPeriod> get outlook => _list(j['outlook']).map(OutlookPeriod.new).toList();
 
+  /// Storm Prediction Center severe storm risk for today and the next two days.
+  List<StormRisk> get stormOutlook => _list(j['storm_outlook']).map(StormRisk.new).toList();
+
+  /// Active hurricanes and tropical storms anywhere, nearest first.
+  List<TropicalStorm> get tropical => _list(j['tropical']).map(TropicalStorm.new).toList();
+
+  /// null when the server has no AirNow key (or AirNow didn't answer: see errors['air_quality']).
+  AirQualityReport? get airQuality => j['air_quality'] is Map<String, dynamic> ? AirQualityReport(j['air_quality']) : null;
+
   bool get stale => j['stale'] == true;
   Map<String, String> get errors =>
       (j['errors'] as Map<String, dynamic>? ?? const {}).map((k, v) => MapEntry(k, v.toString()));
@@ -154,7 +163,7 @@ class RadarFrame {
 }
 
 class Radar {
-  Radar(this.frames, this.credit, this.futureError);
+  Radar(this.frames, this.credit, this.futureError, [this.overlays = const []]);
 
   factory Radar.fromJson(Map<String, dynamic> j) {
     RadarFrame frame(Map<String, dynamic> f, bool future) {
@@ -170,12 +179,14 @@ class Radar {
       [..._list(j['past']).map((f) => frame(f, false)), ..._list(j['future']).map((f) => frame(f, true))],
       j['credit'] as String? ?? '',
       j['future_error'] as String?,
+      _list(j['overlays']).map(MapOverlay.new).toList(),
     );
   }
 
   final List<RadarFrame> frames;
   final String credit;
   final String? futureError;
+  final List<MapOverlay> overlays;
 }
 
 class RiverGauge {
@@ -183,8 +194,16 @@ class RiverGauge {
   final Map<String, dynamic> j;
   String get name => j['name'] as String? ?? '';
   double get miles => _d(j['distance_miles']) ?? 0;
-  double? get heightFt => _d(j['gauge_height_ft']);
+  double? get stageFt => _d(j['stage_ft']);
   DateTime? get observedAt => _t(j['observed_at']);
+  String get status => j['status'] as String? ?? 'no_flooding'; // no_flooding, action, minor, moderate, major
+  String get statusName => j['status_name'] as String? ?? 'Normal';
+  double? get forecastFt => _d((j['forecast'] as Map<String, dynamic>?)?['stage_ft']);
+  String? get forecastStatusName => (j['forecast'] as Map<String, dynamic>?)?['status_name'] as String?;
+  DateTime? get forecastAt => _t((j['forecast'] as Map<String, dynamic>?)?['at']);
+  /// Levels at which this river floods: action, minor, moderate, major (some may be missing).
+  Map<String, double> get floodStages =>
+      (j['flood_stages_ft'] as Map<String, dynamic>? ?? const {}).map((k, v) => MapEntry(k, (v as num).toDouble()));
   String? get url => j['url'] as String?;
 }
 
@@ -229,4 +248,60 @@ class DaySummary {
     }
     return out;
   }
+}
+
+class StormRisk {
+  StormRisk(this.j);
+  final Map<String, dynamic> j;
+  int get day => _i(j['day']) ?? 1;
+  String get code => j['code'] as String? ?? 'NONE'; // NONE TSTM MRGL SLGT ENH MDT HIGH
+  int get level => _i(j['level']) ?? 0; // 0-6, same order
+  String get name => j['name'] as String? ?? '';
+  String? get meaning => j['meaning'] as String?;
+  bool get severe => level >= 2; // Marginal or worse
+}
+
+class TropicalStorm {
+  TropicalStorm(this.j);
+  final Map<String, dynamic> j;
+  String get name => j['name'] as String? ?? '';
+  String get kind => j['kind'] as String? ?? 'Tropical storm';
+  int? get category => _i(j['category']);
+  int? get windMph => _i(j['wind_mph']);
+  String? get moving => j['moving'] as String?;
+  int? get distanceMiles => _i(j['distance_miles']);
+  String? get advisoryUrl => j['advisory_url'] as String?;
+  String get title => category != null ? 'Category $category hurricane $name' : '$kind $name';
+}
+
+class AirReading {
+  AirReading(this.j);
+  final Map<String, dynamic> j;
+  int? get aqi => _i(j['aqi']);
+  int get level => _i(j['level']) ?? 0; // 1 Good ... 6 Hazardous
+  String get category => j['category'] as String? ?? '';
+  String get pollutant => j['pollutant'] as String? ?? '';
+  DateTime? get date => j['date'] is String ? DateTime.tryParse(j['date'] as String) : null;
+  bool get actionDay => j['action_day'] == true;
+  String? get discussion => j['discussion'] as String?;
+}
+
+class AirQualityReport {
+  AirQualityReport(this.j);
+  final Map<String, dynamic> j;
+  String? get area => j['area'] as String?;
+  AirReading? get current => j['current'] is Map<String, dynamic> ? AirReading(j['current']) : null;
+  List<AirReading> get pollutants => _list(j['pollutants']).map(AirReading.new).toList();
+  List<AirReading> get forecast => _list(j['forecast']).map(AirReading.new).toList();
+}
+
+/// A map layer that can be switched on over the radar (warnings, storm risk, hurricanes). All are WMS services.
+class MapOverlay {
+  MapOverlay(this.j);
+  final Map<String, dynamic> j;
+  String get id => j['id'] as String? ?? '';
+  String get name => j['name'] as String? ?? '';
+  bool get onByDefault => j['on'] == true;
+  String get url => j['url'] as String? ?? '';
+  String get layers => j['layers'] as String? ?? '';
 }

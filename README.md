@@ -10,9 +10,15 @@ alerts keep coming when one loses power (see [Run more than one server](#run-mor
 |---|---|
 | Current conditions, hourly and 7-day forecast, rain and snow totals | National Weather Service |
 | Watches, warnings and advisories, pushed to phones | National Weather Service, checked every minute |
-| Past hour of radar | NWS radar, hosted by Iowa State University |
+| Past hour of radar | NOAA MRMS (Iowa State's NEXRAD copy as a backup) |
 | 18 hours of future radar in 15-minute steps | NOAA's HRRR model, hosted by Iowa State University |
-| Nearby river levels | USGS |
+| 6-14 day outlook: warmer or colder, wetter or drier than normal | NOAA Climate Prediction Center |
+| Severe storm risk, today and the next two days | NOAA Storm Prediction Center |
+| Active hurricanes and tropical storms, with forecast cones on the map | National Hurricane Center |
+| Warnings and watches drawn on the radar map | National Weather Service |
+| Nearby river levels, flood status and river forecasts | NOAA National Water Prediction Service |
+| Air quality now and the next days (optional, free key) | EPA AirNow |
+| Place search by city or ZIP code | OpenStreetMap Nominatim |
 
 > **Don't rely on this as your only warning.** It stops if your power, internet or server does.
 > Keep your phone's built-in emergency alerts on, and consider a NOAA weather radio.
@@ -133,7 +139,8 @@ Send `Authorization: Bearer TOKEN` with everything except `status` and `POST dev
 | `GET /v1/weather?lat=&lon=` | Everything for the main screen |
 | `GET /v1/alerts?lat=&lon=` | Active alerts only |
 | `GET /v1/radar` | Map tile addresses and times, past and future |
-| `GET /v1/rivers?lat=&lon=` | Nearest gauges |
+| `GET /v1/rivers?lat=&lon=` | Nearest river gauges: level, flood status, river forecast and flood stages |
+| `GET /v1/geocode?q=` | Find places by city and state, or ZIP code |
 
 In `weather`, a section that couldn't be loaded is `null` and explained in `errors`. In particular `"alerts": null`
 means "couldn't check" and `"alerts": []` means "none active". The app must never show the first as all clear.

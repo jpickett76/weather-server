@@ -18,10 +18,37 @@ class RadarFrames
     past, source = mrms_frames || [iem_frames, "nexrad"]
     future, error = future_frames(after: past.last[:time])
     credit = source == "mrms" ? "Radar: NOAA MRMS" : "Radar: NWS NEXRAD via Iowa Environmental Mesonet"
-    { past:, future:, future_error: error, source:, credit: "#{credit}. Future radar: NOAA HRRR model via Iowa Environmental Mesonet." }.as_json
+    { past:, future:, future_error: error, source:, overlays:,
+      credit: "#{credit}. Future radar: NOAA HRRR model via Iowa Environmental Mesonet." }.as_json
   end
 
   private
+
+  # Extra map layers the app can switch on over the radar, all NOAA WMS services.
+  OVERLAYS = "https://mapservices.weather.noaa.gov"
+  NHC = "#{OVERLAYS}/tropical/rest/services/tropical/NHC_tropical_weather/MapServer"
+
+  def overlays
+    list = [
+      { id: "warnings", name: "Warnings and watches", on: true,
+        url: "#{OVERLAYS}/eventdriven/services/WWA/watch_warn_adv/MapServer/WMSServer", layers: "1" },
+      { id: "storm_risk", name: "Severe storm risk today", on: false,
+        url: "#{OVERLAYS}/vector/services/outlooks/SPC_wx_outlks/MapServer/WMSServer", layers: "1" }
+    ]
+    hurricane_layers = tropical_layers
+    list << { id: "tropical", name: "Hurricanes", on: false, url: NHC.sub("/rest/services/", "/services/") + "/WMSServer", layers: hurricane_layers } if hurricane_layers
+    list
+  end
+
+  # NHC keeps separate layers for each storm "slot" (AT1-AT5, EP1-EP5, CP1-CP5). Ask which are the cones, tracks,
+  # forecast points and coastal warnings, so every active storm shows.
+  def tropical_layers
+    layers = Upstream.get("#{NHC}?f=json", ttl: 1.day, max_stale: 30.days).body.fetch("layers", [])
+    ids = layers.select { _1["name"].to_s.match?(/Forecast (Cone|Track|Points)|Watch-Warning/) }.map { _1["id"] }
+    ids.join(",").presence
+  rescue Upstream::Error, KeyError
+    nil
+  end
 
   # The last hour of MRMS times, about 5 minutes apart, newest last. nil if NOAA's map service isn't answering.
   def mrms_frames

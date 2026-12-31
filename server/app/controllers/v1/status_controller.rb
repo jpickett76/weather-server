@@ -8,7 +8,7 @@ module V1
       last = heartbeat&.last_success_at
       render json: {
         name: ENV.fetch("SERVER_NAME", "Weather Server"), version: WeatherServer::VERSION, api: 1,
-        push_enabled: Push.configured?, alerts_ok: Push.configured? && last.present? && last > 5.minutes.ago,
+        push_enabled: Push.configured?, air_quality_enabled: AirQuality.configured?, alerts_ok: Push.configured? && last.present? && last > 5.minutes.ago,
         alerts_last_checked_at: last, time: Time.current
       }
     end

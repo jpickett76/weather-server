@@ -95,4 +95,44 @@ void main() {
     ]);
     expect(days.single.date!.toUtc(), DateTime.utc(2027, 1, 1, 12));
   });
+
+  test('reads storm risk, hurricanes, air quality and river flood stages', () {
+    final r = WeatherReport({
+      'storm_outlook': [
+        {'day': 1, 'code': 'SLGT', 'level': 3, 'name': 'Slight risk', 'meaning': 'Scattered severe storms possible'},
+        {'day': 2, 'code': 'NONE', 'level': 0, 'name': 'No thunderstorms expected'},
+      ],
+      'tropical': [
+        {'name': 'Ana', 'kind': 'Hurricane', 'category': 3, 'wind_mph': 115, 'distance_miles': 740},
+        {'name': 'Bob', 'kind': 'Tropical storm', 'wind_mph': 50},
+      ],
+      'air_quality': {
+        'area': 'Topeka, KS',
+        'current': {'aqi': 62, 'level': 2, 'category': 'Moderate', 'pollutant': 'Fine particles (smoke, haze)'},
+        'forecast': [{'date': '2026-12-31', 'level': 3, 'category': 'Unhealthy for sensitive groups', 'action_day': true}],
+      },
+    });
+    expect(r.stormOutlook.map((d) => d.severe), [true, false]);
+    expect(r.tropical.map((s) => s.title), ['Category 3 hurricane Ana', 'Tropical storm Bob']);
+    expect(r.airQuality!.current!.aqi, 62);
+    expect(r.airQuality!.forecast.single.actionDay, isTrue);
+    expect(WeatherReport({}).airQuality, isNull);
+
+    final g = RiverGauge({
+      'name': 'Big Blue', 'stage_ft': 22.4, 'status': 'action', 'status_name': 'Near flood stage',
+      'forecast': {'stage_ft': 27.0, 'status_name': 'Minor flooding'}, 'flood_stages_ft': {'action': 21, 'minor': 26},
+    });
+    expect(g.floodStages, {'action': 21.0, 'minor': 26.0});
+    expect(g.forecastFt, 27.0);
+    expect(g.forecastStatusName, 'Minor flooding');
+  });
+
+  test('radar map layers come from the server', () {
+    final r = Radar.fromJson({
+      'past': [], 'future': [],
+      'overlays': [{'id': 'warnings', 'name': 'Warnings and watches', 'on': true, 'url': 'https://noaa.example/WMSServer', 'layers': '1'}],
+    });
+    expect(r.overlays.single.onByDefault, isTrue);
+    expect(r.overlays.single.layers, '1');
+  });
 }

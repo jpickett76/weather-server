@@ -15,7 +15,10 @@ class WeatherFeed extends ChangeNotifier {
   final AppState app;
   FromServer<WeatherReport>? report;
   String? error;
+  List<RiverGauge>? rivers; // loaded after the weather, so the main screen isn't held up
+  String? riversError;
   bool loading = false;
+  bool _disposed = false;
   String? _shownKey;
   DateTime? loadedAt;
 
@@ -25,6 +28,8 @@ class WeatherFeed extends ChangeNotifier {
     _shownKey = key;
     report = null;
     error = null;
+    rivers = null;
+    riversError = null;
     load();
   }
 
@@ -48,10 +53,31 @@ class WeatherFeed extends ChangeNotifier {
       loading = false;
       notifyListeners();
     }
+    await _loadRivers(place);
+  }
+
+  Future<void> _loadRivers(SavedPlace place) async {
+    try {
+      final r = await app.fromAnyServer((api) => api.rivers(place.lat, place.lon));
+      if (place.key == app.selectedPlace?.key) {
+        rivers = r.value;
+        riversError = null;
+      }
+    } on ApiException catch (e) {
+      riversError = e.message;
+    }
+    notifyListeners();
+  }
+
+  // A fetch can finish after the feed is closed (the app shutting down); don't update screens that are gone.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
   }
 
   @override
   void dispose() {
+    _disposed = true;
     app.removeListener(_placeMaybeChanged);
     super.dispose();
   }

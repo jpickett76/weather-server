@@ -22,6 +22,7 @@ class _RadarScreenState extends State<RadarScreen> {
   String? error;
   int frame = 0;
   Timer? player;
+  Set<String>? shown; // which map layers are switched on; starts with the server's defaults
   DateTime? loadedAt;
   final map = MapController();
   String? centeredOn; // the place the map was last moved to
@@ -52,15 +53,49 @@ class _RadarScreenState extends State<RadarScreen> {
 
   static const _zoom = 8.0;
 
+  void _chooseLayers() {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, refresh) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const ListTile(title: Text('Map layers'), subtitle: Text('Shown on top of the radar. From NOAA.')),
+            for (final o in radar!.overlays)
+              SwitchListTile(
+                title: Text(o.name),
+                subtitle: Text(switch (o.id) {
+                  'warnings' => 'Tornado, severe storm, flood and winter warnings and watches',
+                  'storm_risk' => 'Storm Prediction Center: green marginal to magenta high',
+                  'tropical' => 'Forecast cones, tracks and coastal warnings',
+                  _ => '',
+                }),
+                value: shown?.contains(o.id) ?? false,
+                onChanged: (on) {
+                  setState(() => on ? (shown ??= {}).add(o.id) : shown?.remove(o.id));
+                  refresh(() {});
+                },
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Future<void> load() async {
     setState(() => error = null);
     try {
       final r = await widget.app.fromAnyServer((api) => api.radar());
       // The forecast comes in 15-minute steps; hourly is plenty for seeing what's coming, and a quarter of the data.
       final frames = r.value.frames.where((f) => !f.future || f.time.minute == 0).toList();
-      final trimmed = Radar(frames, r.value.credit, r.value.futureError);
+      final trimmed = Radar(frames, r.value.credit, r.value.futureError, r.value.overlays);
       final now = frames.lastIndexWhere((f) => !f.future);
-      setState(() { radar = trimmed; frame = now < 0 ? 0 : now; loadedAt = DateTime.now(); });
+      setState(() {
+        radar = trimmed;
+        frame = now < 0 ? 0 : now;
+        loadedAt = DateTime.now();
+        shown ??= {for (final o in trimmed.overlays) if (o.onByDefault) o.id};
+      });
     } on ApiException catch (e) {
       setState(() => error = e.message);
     }
@@ -92,7 +127,11 @@ class _RadarScreenState extends State<RadarScreen> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Radar'), actions: [IconButton(tooltip: 'Refresh', icon: const Icon(Icons.refresh), onPressed: load)]),
+      appBar: AppBar(title: const Text('Radar'), actions: [
+        if ((radar?.overlays ?? const []).isNotEmpty)
+          IconButton(tooltip: 'Map layers', icon: const Icon(Icons.layers_outlined), onPressed: _chooseLayers),
+        IconButton(tooltip: 'Refresh', icon: const Icon(Icons.refresh), onPressed: load),
+      ]),
       body: Column(children: [
         Expanded(
           child: FlutterMap(
@@ -139,6 +178,23 @@ class _RadarScreenState extends State<RadarScreen> {
                           userAgentPackageName: 'io.github.jpickett76.weather',
                         ),
                 ),
+              for (final o in radar?.overlays ?? const <MapOverlay>[])
+                if (shown?.contains(o.id) ?? false)
+                  Opacity(
+                    opacity: 0.75,
+                    child: TileLayer(
+                      key: ValueKey('overlay-${o.id}'),
+                      wmsOptions: WMSTileLayerOptions(
+                        baseUrl: '${o.url}?',
+                        layers: o.layers.split(','),
+                        version: '1.3.0',
+                        format: 'image/png',
+                        transparent: true,
+                      ),
+                      panBuffer: 0,
+                      userAgentPackageName: 'io.github.jpickett76.weather',
+                    ),
+                  ),
               if (place != null) MarkerLayer(markers: [Marker(point: center, child: const Icon(Icons.place, color: Colors.red, size: 32))]),
               // Credits the map and radar sources, as their terms require.
               Align(

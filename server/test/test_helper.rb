@@ -52,6 +52,16 @@ module WeatherFixtures
       web.on(%r{outlooks/cpc_6_10.*/MapServer/1/}, outlook_area("Below", 40, 6, 10))
       web.on(%r{outlooks/cpc_8_14.*/MapServer/0/}, { features: [] }) # "equal chances": no area covers the point
       web.on(%r{outlooks/cpc_8_14.*/MapServer/1/}, outlook_area("Above", 33, 8, 14))
+      # Storm Prediction Center: risk areas nest, so a point is often in more than one.
+      web.on(%r{SPC_wx_outlks/MapServer/\d+/query}, { features: [
+        { attributes: { label: "TSTM", valid: "202612302000", expire: "202612311200" } },
+        { attributes: { label: "SLGT", valid: "202612302000", expire: "202612311200" } }
+      ] })
+      web.on(/CurrentStorms\.json/, { activeStorms: [] })
+      web.on(%r{NHC_tropical_weather/MapServer\?f=json}, { layers: [
+        { id: 2, name: "Seven-Day: Current Location" }, { id: 7, name: "AT1 Forecast Track" }, { id: 8, name: "AT1 Forecast Cone" },
+        { id: 9, name: "AT1 Watch-Warning" }, { id: 6, name: "AT1 Forecast Points" }, { id: 11, name: "AT1 Past Points" }
+      ] })
     end
   end
 

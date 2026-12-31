@@ -200,14 +200,94 @@ class ApiTest < ActionDispatch::IntegrationTest
     assert data["future_error"]
   end
 
-  test "rivers are sorted by distance, without dead gauges" do
+  test "rivers are sorted by distance, with flood status, forecast and flood stages, without dead gauges" do
     sign_in
-    gauge = ->(id, lat, time) { { geometry: { coordinates: [-74.0, lat] }, properties: { monitoring_location_id: id, value: "4.21", time: time.iso8601, approval_status: "Provisional" } } }
-    fake_web.on(/latest-continuous/, { features: [gauge["USGS-2", 40.9, 1.hour.ago], gauge["USGS-1", 40.72, 1.hour.ago], gauge["USGS-3", 40.71, 3.days.ago]] })
-    fake_web.on(/USGS-1/, { properties: { monitoring_location_name: "HUDSON RIVER" } })
+    reading = ->(ft, category) { { primary: ft, primaryUnit: "ft", floodCategory: category, validTime: "2026-12-30T23:15:00Z" } }
+    none = { primary: -999, primaryUnit: "", floodCategory: "fcst_not_current", validTime: "0001-01-01T00:00:00Z" }
+    fake_web.on(%r{nwps/v1/gauges\?}, { gauges: [
+      { lid: "FAR1", name: "Far Creek", latitude: 40.9, longitude: -74.0, status: { observed: reading[3.1, "no_flooding"], forecast: none } },
+      { lid: "NEAR1", name: "Hudson River at Here", latitude: 40.72, longitude: -74.0,
+        status: { observed: reading[22.4, "action"], forecast: reading[27.0, "minor"] } },
+      { lid: "DEAD1", name: "Broken Gauge", latitude: 40.71, longitude: -74.0,
+        status: { observed: { primary: -999, primaryUnit: "", floodCategory: "obs_not_current" }, forecast: none } }
+    ] })
+    fake_web.on(%r{nwps/v1/gauges/NEAR1$}, { flood: { categories: { action: { stage: 21 }, minor: { stage: 26 }, moderate: { stage: 52 }, major: { stage: -9999 } } } })
+    fake_web.on(%r{nwps/v1/gauges/FAR1$}, "", status: 404)
     gauges = api(:get, "rivers", lat: 40.7128, lon: -74.0060)["gauges"]
-    assert_equal ["Hudson River", "USGS-2"], gauges.map { _1["name"] }
-    assert_equal 4.21, gauges.first["gauge_height_ft"]
+    assert_equal ["Hudson River at Here", "Far Creek"], gauges.map { _1["name"] }
+    near = gauges.first
+    assert_equal [22.4, "action", "Near flood stage"], near.values_at("stage_ft", "status", "status_name")
+    assert_equal({ "stage_ft" => 27.0, "at" => "2026-12-30T23:15:00Z", "status" => "minor", "status_name" => "Minor flooding" }, near["forecast"])
+    assert_equal({ "action" => 21, "minor" => 26, "moderate" => 52 }, near["flood_stages_ft"])
+    assert_nil gauges.last["forecast"]
+    assert_equal({}, gauges.last["flood_stages_ft"])
+    assert_equal "https://water.noaa.gov/gauges/near1", near["url"]
+  end
+
+  test "severe storm risk takes the most serious area a place is in, for each of 3 days" do
+    sign_in
+    risk = api(:get, "weather", lat: 40.7128, lon: -74.0060)["storm_outlook"]
+    assert_equal [1, 2, 3], risk.map { _1["day"] }
+    assert_equal ["SLGT", 3, "Slight risk", "Scattered severe storms possible"], risk.first.values_at("code", "level", "name", "meaning")
+    assert_equal "2026-12-31T12:00:00Z", risk.first["expires"]
+    fake_web.on(%r{SPC_wx_outlks/MapServer/9/query}, { features: [] })
+    Rails.cache.clear
+    CachedResponse.delete_all
+    risk = api(:get, "weather", lat: 40.7128, lon: -74.0060)["storm_outlook"]
+    assert_equal ["NONE", 0, "No thunderstorms expected"], risk[1].values_at("code", "level", "name")
+  end
+
+  test "active hurricanes come nearest first, in miles per hour" do
+    sign_in
+    fake_web.on(/CurrentStorms\.json/, { activeStorms: [
+      { id: "ep012027", name: "Far", classification: "TS", intensity: "50", latitudeNumeric: 15.0, longitudeNumeric: -120.0 },
+      { id: "al012027", name: "Ana", classification: "HU", intensity: "100", pressure: "960", movementDir: 315, movementSpeed: "10",
+        latitudeNumeric: 30.0, longitudeNumeric: -75.0, publicAdvisory: { url: "https://www.nhc.noaa.gov/text/MIATCPAT1.shtml" } }
+    ] })
+    storms = api(:get, "weather", lat: 40.7128, lon: -74.0060)["tropical"]
+    assert_equal %w[Ana Far], storms.map { _1["name"] }
+    ana = storms.first
+    assert_equal ["Hurricane", 3, 115, "NW at 12 mph", 960], ana.values_at("kind", "category", "wind_mph", "moving", "pressure_mb")
+    assert_in_delta 740, ana["distance_miles"], 20
+    assert_nil storms.last["category"]
+  end
+
+  test "air quality is left out until the server has an AirNow key" do
+    sign_in
+    data = api(:get, "weather", lat: 40.7128, lon: -74.0060)
+    assert_nil data["air_quality"]
+    assert_not data["errors"].key?("air_quality")
+    get "/v1/status"
+    assert_equal false, response.parsed_body["air_quality_enabled"]
+  end
+
+  test "air quality: the worst pollutant decides, now and for each forecast day" do
+    sign_in
+    ENV["AIRNOW_API_KEY"] = "test-key"
+    row = ->(param, aqi, number, extra = {}) { { ReportingArea: "Topeka", StateCode: "KS", ParameterName: param, AQI: aqi, Category: { Number: number, Name: "x" } }.merge(extra) }
+    fake_web.on(%r{airnowapi.org/aq/observation}, [row["O3", 35, 1], row["PM2.5", 62, 2]])
+    fake_web.on(%r{airnowapi.org/aq/forecast}, [
+      row["O3", 40, 1, DateForecast: "2026-12-31 "], row["PM2.5", -1, 3, DateForecast: "2026-12-31 ", ActionDay: true, Discussion: "Smoke."],
+      row["O3", 30, 1, DateForecast: "2027-01-01 "]
+    ])
+    aq = api(:get, "weather", lat: 40.7128, lon: -74.0060)["air_quality"]
+    assert_equal "Topeka, KS", aq["area"]
+    assert_equal({ "aqi" => 62, "level" => 2, "category" => "Moderate", "pollutant" => "Fine particles (smoke, haze)" }, aq["current"])
+    assert_equal %w[2026-12-31 2027-01-01], aq["forecast"].map { _1["date"] }
+    today = aq["forecast"].first
+    assert_equal [nil, 3, "Unhealthy for sensitive groups", true, "Smoke."], today.values_at("aqi", "level", "category", "action_day", "discussion")
+    assert_match "API_KEY=test-key", fake_web.calls.grep(/airnow/).first
+  ensure
+    ENV.delete("AIRNOW_API_KEY")
+  end
+
+  test "radar offers warning, storm risk and hurricane map layers" do
+    sign_in
+    overlays = api(:get, "radar")["overlays"]
+    assert_equal %w[warnings storm_risk tropical], overlays.map { _1["id"] }
+    assert_equal [true, false, false], overlays.map { _1["on"] }
+    assert_equal "6,7,8,9", overlays.last["layers"].split(",").sort.join(",")
+    assert overlays.all? { _1["url"].end_with?("/WMSServer") && _1["url"].include?("/services/") && !_1["url"].include?("/rest/") }
   end
 
   test "the web app can call from another address" do

@@ -5,6 +5,7 @@ import '../state/app_state.dart';
 import '../state/weather_feed.dart';
 import 'forecast_widgets.dart';
 import 'format.dart';
+import 'more_cards.dart';
 
 class WeatherScreen extends StatefulWidget {
   const WeatherScreen(this.app, this.feed, {super.key, this.onShowHourly});
@@ -53,6 +54,10 @@ class _WeatherScreenState extends State<WeatherScreen> {
     final hourly = r.hourly;
     final days = r.daily == null ? null : DaySummary.fromPeriods(r.daily!);
     final daytime = hourly?.firstOrNull?.daytime ?? true;
+    final risk = r.stormOutlook;
+    final riskSevere = risk.any((d) => d.severe);
+    final place = widget.app.selectedPlace!;
+    final feed = widget.feed;
     final rain = r.amounts('rain').fold<double>(0, (t, a) => t + a.inches);
     final snow = r.amounts('snow').fold<double>(0, (t, a) => t + a.inches);
     return [
@@ -71,6 +76,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
             subtitle: const Text('Expected over the next few days'),
           ),
         ),
+      if (riskSevere) StormRiskCard(risk),
+      if (r.tropical.any((s) => (s.distanceMiles ?? 99999) < 1000)) TropicalCard(r.tropical),
       const _Section('Hourly'),
       if (hourly == null)
         Text('The hourly forecast isn\'t available: ${r.errors['hourly'] ?? ''}')
@@ -87,6 +94,11 @@ class _WeatherScreenState extends State<WeatherScreen> {
         Text('The 7-day forecast isn\'t available: ${r.errors['daily'] ?? ''}')
       else
         DayStrip(days, outlook: r.outlook),
+      if (risk.isNotEmpty && !riskSevere) StormRiskCard(risk),
+      if (r.tropical.isNotEmpty && !r.tropical.any((s) => (s.distanceMiles ?? 99999) < 1000)) TropicalCard(r.tropical),
+      if (r.airQuality != null) AirQualityCard(r.airQuality!),
+      SunMoonCard(lat: place.lat, lon: place.lon),
+      if (feed.rivers != null) RiversCard(feed.rivers!),
       Padding(
         padding: const EdgeInsets.all(12),
         child: Text('From ${from.server.label} · National Weather Service', style: text.bodySmall, textAlign: TextAlign.center),
