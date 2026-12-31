@@ -393,8 +393,8 @@ class ApiTest < ActionDispatch::IntegrationTest
     get "/v1/push/sw.js"
     assert_response :ok
     assert_match "javascript", response.media_type
-    assert_includes response.body, %("projectId":"demo")
-    assert_includes response.body, "firebasejs/13.4.0/firebase-messaging-compat.js"
+    assert_includes response.body, "showNotification" # every push shows a notification, even with the app open
+    assert_not_includes response.body, "importScripts" # Firebase's own helper would hand pushes to an open app silently
     assert_not_includes response.body, "private_key"
     get "/v1/status"
     assert response.parsed_body["web_push"]
