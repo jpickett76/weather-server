@@ -136,15 +136,16 @@ class _Fact extends StatelessWidget {
 
 /// The next 24 hours, swiped sideways: time, icon, a temperature curve, and chance of rain.
 class HourlyStrip extends StatelessWidget {
-  const HourlyStrip(this.hours, {super.key});
+  const HourlyStrip(this.hours, {super.key, this.limit = 24});
   final List<HourForecast> hours;
+  final int limit;
 
   static const slot = 64.0;
   static const curveHeight = 64.0;
 
   @override
   Widget build(BuildContext context) {
-    final list = hours.take(24).toList();
+    final list = hours.take(limit).toList();
     final colors = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
     return Card(

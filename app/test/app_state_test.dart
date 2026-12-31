@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:weather/api/server_api.dart';
 import 'package:weather/state/app_state.dart';
+import 'package:weather/state/weather_feed.dart';
 
 /// A pretend weather server that keeps places in memory, like the real one.
 class FakeServer {
@@ -201,5 +202,25 @@ void main() {
     await app.removeServer(app.servers.single);
     expect(app.servers, isEmpty);
     expect(app.places.single.serverIds, isEmpty);
+  });
+
+  test('the Weather and Hourly tabs share one fetch, and it follows the selected place', () async {
+    await app.addServer('home.example.com', 'GOOD', platform: 'android');
+    final first = await app.addPlace('Home', 39.7, -97.1);
+    final feed = WeatherFeed(app);
+    await Future<void>.delayed(Duration.zero);
+    await feed.load();
+    expect(feed.report!.value.city, 'Linn, KS');
+    final calls = home.weatherCalls;
+
+    await feed.load(maxAge: const Duration(minutes: 10)); // recent enough: no new fetch
+    expect(home.weatherCalls, calls);
+
+    final second = await app.addPlace('Cabin', 40.1, -95.0);
+    await app.selectPlace(second);
+    await Future<void>.delayed(Duration.zero);
+    expect(home.weatherCalls, greaterThan(calls));
+    await app.selectPlace(first);
+    feed.dispose();
   });
 }

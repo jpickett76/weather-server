@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'state/app_state.dart';
+import 'state/weather_feed.dart';
+import 'ui/hourly_screen.dart';
 import 'ui/places_screen.dart';
 import 'ui/radar_screen.dart';
 import 'ui/servers_screen.dart';
@@ -52,6 +54,7 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int tab = 0;
+  late final feed = WeatherFeed(widget.app);
 
   @override
   void initState() {
@@ -62,6 +65,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    feed.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -75,11 +79,18 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   Future<void> _wake() async {
     await widget.app.checkServers();
     await widget.app.syncAllPlaces();
+    await feed.load(maxAge: const Duration(minutes: 10)); // fresh weather when you come back to the app
   }
 
   @override
   Widget build(BuildContext context) {
-    final screens = [WeatherScreen(widget.app), RadarScreen(widget.app), PlacesScreen(widget.app), ServersScreen(widget.app)];
+    final screens = [
+      WeatherScreen(widget.app, feed, onShowHourly: () => setState(() => tab = 1)),
+      HourlyScreen(widget.app, feed),
+      RadarScreen(widget.app),
+      PlacesScreen(widget.app),
+      ServersScreen(widget.app),
+    ];
     return Scaffold(
       body: IndexedStack(index: tab, children: screens),
       bottomNavigationBar: NavigationBar(
@@ -87,6 +98,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         onDestinationSelected: (i) => setState(() => tab = i),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.wb_sunny_outlined), selectedIcon: Icon(Icons.wb_sunny), label: 'Weather'),
+          NavigationDestination(icon: Icon(Icons.schedule), label: 'Hourly'),
           NavigationDestination(icon: Icon(Icons.radar), label: 'Radar'),
           NavigationDestination(icon: Icon(Icons.place_outlined), selectedIcon: Icon(Icons.place), label: 'Places'),
           NavigationDestination(icon: Icon(Icons.dns_outlined), selectedIcon: Icon(Icons.dns), label: 'Servers'),

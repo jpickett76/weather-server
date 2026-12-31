@@ -61,7 +61,9 @@ class HourForecast {
   int? get temperature => _i(j['temperature']);
   int? get feelsLike => _i(j['feels_like']);
   int get precipChance => _i(j['precip_chance']) ?? 0;
-  String get wind => '${j['wind'] ?? ''} ${j['wind_direction'] ?? ''}'.trim();
+  String get wind => '${j['wind_direction'] ?? ''} ${j['wind'] ?? ''}'.trim();
+  int? get gustMph => _i(j['gust_mph']);
+  int? get humidity => _i(j['humidity']);
   String get conditions => j['conditions'] as String? ?? '';
   bool get daytime => j['daytime'] == true;
 }

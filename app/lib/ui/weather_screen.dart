@@ -1,88 +1,48 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api/models.dart';
-import '../api/server_api.dart';
 import '../state/app_state.dart';
+import '../state/weather_feed.dart';
 import 'forecast_widgets.dart';
 import 'format.dart';
 
 class WeatherScreen extends StatefulWidget {
-  const WeatherScreen(this.app, {super.key});
+  const WeatherScreen(this.app, this.feed, {super.key, this.onShowHourly});
   final AppState app;
+  final WeatherFeed feed;
+  final VoidCallback? onShowHourly;
 
   @override
   State<WeatherScreen> createState() => _WeatherScreenState();
 }
 
 class _WeatherScreenState extends State<WeatherScreen> {
-  FromServer<WeatherReport>? report;
-  String? error;
-  bool loading = false;
-  String? shownKey;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.app.addListener(_placeChanged);
-    _placeChanged();
-  }
-
-  @override
-  void dispose() {
-    widget.app.removeListener(_placeChanged);
-    super.dispose();
-  }
-
-  void _placeChanged() {
-    final p = widget.app.selectedPlace;
-    if (p?.key != shownKey) {
-      shownKey = p?.key;
-      report = null;
-      load();
-    }
-  }
-
-  Future<void> load() async {
-    final place = widget.app.selectedPlace;
-    if (place == null) return;
-    setState(() { loading = true; error = null; });
-    try {
-      final r = await widget.app.fromAnyServer((api) => api.weather(place.lat, place.lon));
-      if (mounted && place.key == widget.app.selectedPlace?.key) setState(() => report = r);
-    } on ApiException catch (e) {
-      if (mounted) setState(() => error = e.message);
-    } finally {
-      if (mounted) setState(() => loading = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final app = widget.app;
-    final place = app.selectedPlace;
-    return Scaffold(
-      appBar: AppBar(
-        title: app.places.length < 2
-            ? Text(place?.name ?? 'Weather')
-            : DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: place?.key,
-                  items: [for (final p in app.places) DropdownMenuItem(value: p.key, child: Text(p.name))],
-                  onChanged: (k) => app.selectPlace(app.places.firstWhere((p) => p.key == k)),
+    final feed = widget.feed;
+    return ListenableBuilder(
+      listenable: Listenable.merge([app, feed]),
+      builder: (context, _) {
+        final place = app.selectedPlace;
+        final report = feed.report;
+        return Scaffold(
+          appBar: AppBar(
+            title: PlacePicker(app),
+            actions: [if (feed.loading) const Padding(padding: EdgeInsets.all(16), child: SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)))],
+          ),
+          body: place == null
+              ? const _Empty('Add a place on the Places tab to see its weather.')
+              : RefreshIndicator(
+                  onRefresh: feed.load,
+                  child: ListView(padding: const EdgeInsets.all(12), children: [
+                    if (feed.error != null) _Banner(icon: Icons.cloud_off, text: feed.error!, error: true),
+                    if (report != null) ..._report(context, report),
+                    if (report == null && feed.error == null) const SizedBox(height: 200, child: Center(child: CircularProgressIndicator())),
+                  ]),
                 ),
-              ),
-        actions: [if (loading) const Padding(padding: EdgeInsets.all(16), child: SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)))],
-      ),
-      body: place == null
-          ? const _Empty('Add a place on the Places tab to see its weather.')
-          : RefreshIndicator(
-              onRefresh: load,
-              child: ListView(padding: const EdgeInsets.all(12), children: [
-                if (error != null) _Banner(icon: Icons.cloud_off, text: error!, error: true),
-                if (report != null) ..._report(context, report!),
-                if (report == null && error == null) const SizedBox(height: 200, child: Center(child: CircularProgressIndicator())),
-              ]),
-            ),
+        );
+      },
     );
   }
 
@@ -112,7 +72,16 @@ class _WeatherScreenState extends State<WeatherScreen> {
           ),
         ),
       const _Section('Hourly'),
-      if (hourly == null) Text('The hourly forecast isn\'t available: ${r.errors['hourly'] ?? ''}') else HourlyStrip(hourly),
+      if (hourly == null)
+        Text('The hourly forecast isn\'t available: ${r.errors['hourly'] ?? ''}')
+      else ...[
+        HourlyStrip(hourly),
+        if (widget.onShowHourly != null && hourly.length > 24)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(onPressed: widget.onShowHourly, child: Text('All ${hourly.length} hours →')),
+          ),
+      ],
       _Section(r.outlook.isEmpty ? '7 days' : 'Next 2 weeks'),
       if (days == null)
         Text('The 7-day forecast isn\'t available: ${r.errors['daily'] ?? ''}')
@@ -197,4 +166,23 @@ class _Empty extends StatelessWidget {
   final String text;
   @override
   Widget build(BuildContext context) => Center(child: Padding(padding: const EdgeInsets.all(32), child: Text(text, textAlign: TextAlign.center)));
+}
+
+/// The place name in the app bar; a dropdown when there's more than one place.
+class PlacePicker extends StatelessWidget {
+  const PlacePicker(this.app, {super.key});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final place = app.selectedPlace;
+    if (app.places.length < 2) return Text(place?.name ?? 'Weather');
+    return DropdownButtonHideUnderline(
+      child: DropdownButton<String>(
+        value: place?.key,
+        items: [for (final p in app.places) DropdownMenuItem(value: p.key, child: Text(p.name))],
+        onChanged: (k) => app.selectPlace(app.places.firstWhere((p) => p.key == k)),
+      ),
+    );
+  }
 }
