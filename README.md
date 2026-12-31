@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/jpickett76/weather-server/actions/workflows/test.yml/badge.svg)](https://github.com/jpickett76/weather-server/actions/workflows/test.yml)
 
-An ad-free weather service you run yourself, built on free US government data. Rails 8, PostgreSQL, no Redis.
+An ad-free weather service you run yourself, built on free US government data (plus a NOAA pressure model through Open-Meteo). Rails 8, PostgreSQL, no Redis.
 The phone app connects to it and will live in `/app`. Run one server, or several in different places so
 alerts keep coming when one loses power (see [Run more than one server](#run-more-than-one-server)).
 
@@ -18,6 +18,7 @@ alerts keep coming when one loses power (see [Run more than one server](#run-mor
 | Warnings and watches drawn on the radar map | National Weather Service |
 | Nearby river levels, flood status and river forecasts | NOAA National Water Prediction Service |
 | Air quality now and the next days (optional, free key) | EPA AirNow |
+| Hourly pressure for 16 days | NOAA's GFS model, through [Open-Meteo](https://open-meteo.com) (free for non-commercial use) |
 | Place search by city or ZIP code | OpenStreetMap Nominatim |
 
 > **Don't rely on this as your only warning.** It stops if your power, internet or server does.
@@ -170,3 +171,6 @@ The tests also run on GitHub for every push and pull request.
 ## License
 
 MIT for the code. The government data is public domain. Please credit the Iowa Environmental Mesonet for radar tiles.
+The pressure forecast comes through Open-Meteo, which is free for non-commercial use and asks for credit (the app shows
+it); see their [terms](https://open-meteo.com/en/terms) before using this commercially. Place search uses OpenStreetMap's
+Nominatim, under its [usage policy](https://operations.osmfoundation.org/policies/nominatim/).

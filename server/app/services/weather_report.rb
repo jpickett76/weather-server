@@ -19,6 +19,7 @@ class WeatherReport
       hourly: section(:hourly) { hourly(location) },
       daily: section(:daily) { daily(location) },
       amounts: section(:amounts) { amounts(location) },
+      pressure: section(:pressure) { (pressure_series or raise Upstream::Unavailable, "The pressure forecast didn't load").as_json },
       outlook: section(:outlook) { Outlook.new(@point).as_json }, # days 6-14: warmer/colder, wetter/drier than normal
       storm_outlook: section(:storm_outlook) { StormOutlook.new(@point).as_json }, # SPC severe storm risk, days 1-3
       tropical: section(:tropical) { Tropical.new(@point).as_json }, # active hurricanes and tropical storms
@@ -105,14 +106,21 @@ class WeatherReport
     end
     feels = GridSeries.new(grid["apparentTemperature"])
     gusts = GridSeries.new(grid["windGust"])
+    pressure = pressure_series # nil if Open-Meteo didn't answer; the hourly forecast still works without it
 
     periods.reject { |p| Time.iso8601(p["endTime"]).past? }.map do |p|
       at = Time.iso8601(p["startTime"])
       { time: p["startTime"], temperature: p["temperature"], feels_like: Units.fahrenheit(feels.at(at)),
         precip_chance: p.dig("probabilityOfPrecipitation", "value") || 0, humidity: p.dig("relativeHumidity", "value"),
         wind: p["windSpeed"], wind_direction: p["windDirection"], gust_mph: Units.mph(gusts.at(at)),
-        conditions: p["shortForecast"], daytime: p["isDaytime"] }
+        conditions: p["shortForecast"], daytime: p["isDaytime"], pressure_inhg: pressure&.at(at) }
     end
+  end
+
+  def pressure_series
+    @pressure ||= PressureForecast.new(@point).tap(&:hours)
+  rescue Upstream::Error, KeyError
+    nil
   end
 
   def daily(location)

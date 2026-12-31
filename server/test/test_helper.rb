@@ -58,6 +58,7 @@ module WeatherFixtures
         { attributes: { label: "SLGT", valid: "202612302000", expire: "202612311200" } }
       ] })
       web.on(/CurrentStorms\.json/, { activeStorms: [] })
+      web.on(%r{api\.open-meteo\.com/v1/gfs}, open_meteo_pressure)
       # WMS layer lists, numbered in reverse like NOAA's real ones, so code that trusts numbers fails.
       web.on(%r{watch_warn_adv/MapServer/WMSServer\?request=GetCapabilities}, capabilities("0" => "WatchesWarnings", "1" => "CurrentWarnings"))
       web.on(%r{natl_fcst_wx_chart/MapServer/WMSServer\?request=GetCapabilities}, capabilities(
@@ -73,6 +74,14 @@ module WeatherFixtures
   end
 
   def hour = Time.current.beginning_of_hour
+
+  # 48 hours of sea-level pressure from 2 hours ago, falling 1 hPa an hour from 1020, with one gap like the real thing.
+  def open_meteo_pressure
+    start = Time.current.utc.beginning_of_hour - 2.hours
+    times = (0...48).map { (start + _1.hours).strftime("%Y-%m-%dT%H:%M") }
+    values = (0...48).map { |i| i == 30 ? nil : 1020.0 - i }
+    { hourly_units: { pressure_msl: "hPa" }, hourly: { time: times, pressure_msl: values } }
+  end
 
   def capabilities(layers)
     items = layers.map { |name, title| "<Layer queryable=\"1\"><Name><![CDATA[#{name}]]></Name><Title><![CDATA[#{title}]]></Title></Layer>" }

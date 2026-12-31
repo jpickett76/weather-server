@@ -137,11 +137,29 @@ void main() {
   });
 
   test('the hourly curve can show temperature, feels like, humidity, rain or wind', () {
-    final h = HourForecast({'temperature': 30, 'feels_like': 21, 'humidity': 80, 'precip_chance': 40, 'wind': '10 to 15 mph', 'wind_direction': 'NW'});
-    expect(HourlyMetric.values.map((m) => m.of(h)), [30, 21, 80, 40, 15]);
+    final h = HourForecast({'temperature': 30, 'feels_like': 21, 'humidity': 80, 'precip_chance': 40, 'wind': '10 to 15 mph', 'wind_direction': 'NW', 'pressure_inhg': 29.92});
+    expect(HourlyMetric.values.map((m) => m.of(h)), [30, 21, 80, 40, 15, 29.92]);
+    expect(HourlyMetric.pressure.format(29.9), '29.90');
+    expect(HourlyMetric.temperature.format(30), '30°');
     expect(HourForecast({'wind': '5 mph'}).windMph, 5);
     expect(HourForecast({}).windMph, isNull);
     expect(HourlyMetric.humidity.fixedRange, isTrue);
     expect(CurrentConditions({'pressure_trend': 'falling'}).pressureTrend, 'falling');
+  });
+
+  test('reads the 16-day pressure forecast', () {
+    final r = WeatherReport({
+      'pressure': {
+        'credit': 'Pressure forecast: NOAA GFS model via Open-Meteo.com',
+        'hours': [
+          {'time': '2026-12-31T05:00:00Z', 'inhg': 30.06},
+          {'time': '2026-12-31T06:00:00Z', 'inhg': 30.03},
+          {'time': 'not a time', 'inhg': 1},
+        ],
+      },
+    });
+    expect(r.pressureHours.map((h) => h.$2), [30.06, 30.03]);
+    expect(r.pressureCredit, contains('Open-Meteo'));
+    expect(WeatherReport({}).pressureHours, isEmpty);
   });
 }

@@ -310,6 +310,28 @@ class ApiTest < ActionDispatch::IntegrationTest
     assert_nil data["current"]["pressure_trend"]
   end
 
+  test "pressure is forecast hour by hour, from NOAA's GFS via Open-Meteo, and added to the hourly forecast" do
+    sign_in
+    data = api(:get, "weather", lat: 40.7128, lon: -74.0060)
+    hours = data["pressure"]["hours"]
+    assert_match "Open-Meteo", data["pressure"]["credit"]
+    assert_equal Time.current.utc.beginning_of_hour.iso8601, hours.first["time"] # nothing from the past
+    assert_equal 45, hours.size # 46 from this hour on, less the gap
+    assert_equal 30.06, hours.first["inhg"] # 1018 hPa
+    assert_equal 30.06, data["hourly"].first["pressure_inhg"] # the hourly forecast starts this hour too
+    assert_match "latitude=40.713", fake_web.calls.grep(/open-meteo/).first
+  end
+
+  test "without the pressure forecast, the hourly forecast still loads" do
+    sign_in
+    fake_web.down(/open-meteo/)
+    data = api(:get, "weather", lat: 40.7128, lon: -74.0060)
+    assert_nil data["pressure"]
+    assert data["errors"]["pressure"]
+    assert data["hourly"].any?
+    assert_nil data["hourly"].first["pressure_inhg"]
+  end
+
   test "a map layer service that's down is simply left out" do
     sign_in
     fake_web.down(/natl_fcst_wx_chart/)

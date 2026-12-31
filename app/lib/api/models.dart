@@ -65,6 +65,7 @@ class HourForecast {
   String get wind => '${j['wind_direction'] ?? ''} ${j['wind'] ?? ''}'.trim();
   int? get gustMph => _i(j['gust_mph']);
   int? get humidity => _i(j['humidity']);
+  double? get pressure => _d(j['pressure_inhg']); // inches of mercury, from NOAA's GFS model
   /// NWS writes wind as "10 mph" or "10 to 15 mph"; this is the higher number.
   int? get windMph {
     final numbers = RegExp(r'\d+').allMatches('${j['wind'] ?? ''}').map((m) => int.parse(m[0]!));
@@ -147,6 +148,13 @@ class WeatherReport {
 
   /// null when the server has no AirNow key (or AirNow didn't answer: see errors['air_quality']).
   AirQualityReport? get airQuality => j['air_quality'] is Map<String, dynamic> ? AirQualityReport(j['air_quality']) : null;
+
+  /// Hourly sea-level pressure for about 16 days (NOAA GFS via Open-Meteo). Empty if it couldn't be fetched.
+  List<(DateTime, double)> get pressureHours => [
+        for (final h in _list((j['pressure'] as Map<String, dynamic>?)?['hours']))
+          if (_t(h['time']) != null && _d(h['inhg']) != null) (_t(h['time'])!, _d(h['inhg'])!),
+      ];
+  String get pressureCredit => (j['pressure'] as Map<String, dynamic>?)?['credit'] as String? ?? '';
 
   bool get stale => j['stale'] == true;
   Map<String, String> get errors =>

@@ -317,3 +317,83 @@ class RiversCard extends StatelessWidget {
 
   static String _ft(double ft) => '${ft.toStringAsFixed(ft >= 10 ? 1 : 2)} ft';
 }
+
+/// Sea-level pressure for the next 16 days as a line, with its highs and lows called out.
+class PressureCard extends StatelessWidget {
+  const PressureCard(this.hours, {super.key, this.credit = '', this.now});
+  final List<(DateTime, double)> hours;
+  final String credit;
+  final CurrentConditions? now;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final colors = Theme.of(context).colorScheme;
+    final values = hours.map((h) => h.$2).toList();
+    final hi = hours.reduce((a, b) => b.$2 > a.$2 ? b : a), lo = hours.reduce((a, b) => b.$2 < a.$2 ? b : a);
+    final next24 = hours.where((h) => h.$1.isBefore(hours.first.$1.add(const Duration(hours: 24)))).toList();
+    final change = next24.length > 1 ? next24.last.$2 - next24.first.$2 : 0.0;
+    final heading = change > 0.06 ? 'Rising over the next day' : change < -0.06 ? 'Falling over the next day' : 'Steady over the next day';
+    return Card(
+      margin: const EdgeInsets.only(top: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _CardTitle(Icons.speed, 'Pressure', trailing: Text(heading, style: text.bodySmall)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+          child: SizedBox(
+            height: 90,
+            child: CustomPaint(size: Size.infinite, painter: _PressureLine(values, colors.primary, colors.outlineVariant)),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Text('Now', style: text.bodySmall),
+            Text('16 days', style: text.bodySmall),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          child: Wrap(spacing: 16, runSpacing: 4, children: [
+            if (now?.pressure != null) Text('Now ${now!.pressure!.toStringAsFixed(2)} in${now!.pressureTrend == null ? '' : ', ${now!.pressureTrend}'}'),
+            Text('High ${hi.$2.toStringAsFixed(2)} in ${DateFormat('E MMM d').format(hi.$1.toLocal())}'),
+            Text('Low ${lo.$2.toStringAsFixed(2)} in ${DateFormat('E MMM d').format(lo.$1.toLocal())}'),
+            Text('Falling pressure usually brings clouds and storms; rising, clearer skies.', style: text.bodySmall),
+            if (credit.isNotEmpty) Text(credit, style: text.bodySmall?.copyWith(color: colors.outline)),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _PressureLine extends CustomPainter {
+  _PressureLine(this.values, this.line, this.grid);
+  final List<double> values;
+  final Color line, grid;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.length < 2) return;
+    final lo = values.reduce(math.min), hi = values.reduce(math.max);
+    final span = math.max(hi - lo, 0.1);
+    Offset at(int i) => Offset(size.width * i / (values.length - 1), size.height * (1 - (values[i] - lo) / span));
+    // A faint line at 29.92 in, standard pressure, when it's in view.
+    if (lo < 29.92 && hi > 29.92) {
+      final y = size.height * (1 - (29.92 - lo) / span);
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), Paint()..color = grid..strokeWidth = 1);
+    }
+    for (var d = 1; d < 16; d++) {
+      final x = size.width * d * 24 / (values.length - 1);
+      if (x < size.width) canvas.drawLine(Offset(x, size.height - 4), Offset(x, size.height), Paint()..color = grid);
+    }
+    final path = Path()..moveTo(at(0).dx, at(0).dy);
+    for (var i = 1; i < values.length; i++) {
+      path.lineTo(at(i).dx, at(i).dy);
+    }
+    canvas.drawPath(path, Paint()..color = line..strokeWidth = 2.2..style = PaintingStyle.stroke..strokeJoin = StrokeJoin.round);
+  }
+
+  @override
+  bool shouldRepaint(_PressureLine old) => old.values != values;
+}

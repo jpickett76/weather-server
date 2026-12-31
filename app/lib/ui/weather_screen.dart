@@ -97,6 +97,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
       if (risk.isNotEmpty && !riskSevere) StormRiskCard(risk),
       if (r.tropical.isNotEmpty && !r.tropical.any((s) => (s.distanceMiles ?? 99999) < 1000)) TropicalCard(r.tropical),
       if (r.airQuality != null) AirQualityCard(r.airQuality!),
+      if (r.pressureHours.length > 24) PressureCard(r.pressureHours, credit: r.pressureCredit, now: c),
       SunMoonCard(lat: place.lat, lon: place.lon),
       if (feed.rivers != null) RiversCard(feed.rivers!),
       Padding(

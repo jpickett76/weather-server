@@ -147,19 +147,24 @@ enum HourlyMetric {
   feelsLike('Feels like', '°'),
   humidity('Humidity', '%', fixedRange: true),
   rain('Rain chance', '%', fixedRange: true),
-  wind('Wind', '');
+  wind('Wind', ''),
+  pressure('Pressure', '', decimals: 2);
 
-  const HourlyMetric(this.label, this.suffix, {this.fixedRange = false});
+  const HourlyMetric(this.label, this.suffix, {this.fixedRange = false, this.decimals = 0});
   final String label, suffix;
   final bool fixedRange; // percentages are drawn on a 0-100 scale so 40% always looks like 40%
+  final int decimals;
 
-  int? of(HourForecast h) => switch (this) {
+  num? of(HourForecast h) => switch (this) {
         temperature => h.temperature,
         feelsLike => h.feelsLike ?? h.temperature,
         humidity => h.humidity,
         rain => h.precipChance,
         wind => h.windMph,
+        pressure => h.pressure,
       };
+
+  String format(num v) => '${v.toStringAsFixed(decimals)}$suffix';
 }
 
 class HourlyStrip extends StatelessWidget {
@@ -203,7 +208,7 @@ class HourlyStrip extends StatelessWidget {
               width: slot * list.length,
               child: CustomPaint(
                 painter: _TempCurve(list.map(metric.of).toList(), slot, metric == HourlyMetric.rain || metric == HourlyMetric.humidity ? const Color(0xFF1E88E5) : colors.primary,
-                    colors.onSurface, suffix: metric.suffix, fixedRange: metric.fixedRange),
+                    colors.onSurface, format: metric.format, fixedRange: metric.fixedRange, every: metric == HourlyMetric.pressure ? 3 : 1),
               ),
             ),
             Row(children: [
@@ -224,21 +229,23 @@ class HourlyStrip extends StatelessWidget {
 }
 
 class _TempCurve extends CustomPainter {
-  _TempCurve(this.temps, this.slot, this.line, this.label, {this.suffix = '°', this.fixedRange = false});
-  final List<int?> temps;
+  _TempCurve(this.temps, this.slot, this.line, this.label, {required this.format, this.fixedRange = false, this.every = 1});
+  final List<num?> temps;
   final double slot;
   final Color line, label;
-  final String suffix;
+  final String Function(num) format;
   final bool fixedRange;
+  final int every; // label every nth point (long labels like 29.92 would overlap)
 
   @override
   void paint(Canvas canvas, Size size) {
-    final known = temps.whereType<int>();
+    final known = temps.whereType<num>();
     if (known.isEmpty) return;
     final lo = fixedRange ? 0.0 : known.reduce(math.min).toDouble(), hi = fixedRange ? 100.0 : known.reduce(math.max).toDouble();
     const top = 20.0, bottom = 6.0;
-    final span = math.max(hi - lo, 1);
-    Offset at(int i, int t) => Offset(slot * i + slot / 2, top + (size.height - top - bottom) * (1 - (t - lo) / span));
+    // Whole-number values get at least a 1-unit scale; pressure (29.92 in) needs a much finer one.
+    final span = math.max(hi - lo, known.every((v) => v is int) ? 1 : 0.05);
+    Offset at(int i, num t) => Offset(slot * i + slot / 2, top + (size.height - top - bottom) * (1 - (t - lo) / span));
 
     final points = [for (final (i, t) in temps.indexed) if (t != null) (i, at(i, t))];
     final path = Path()..moveTo(points.first.$2.dx, points.first.$2.dy);
@@ -251,8 +258,9 @@ class _TempCurve extends CustomPainter {
 
     for (final (i, p) in points) {
       canvas.drawCircle(p, 3.5, Paint()..color = line);
+      if (i % every != 0) continue;
       final tp = TextPainter(
-        text: TextSpan(text: '${temps[i]}$suffix', style: TextStyle(color: label, fontSize: 13, fontWeight: FontWeight.w600)),
+        text: TextSpan(text: format(temps[i]!), style: TextStyle(color: label, fontSize: 13, fontWeight: FontWeight.w600)),
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, Offset(p.dx - tp.width / 2, p.dy - tp.height - 4));
@@ -260,7 +268,7 @@ class _TempCurve extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_TempCurve old) => old.temps != temps || old.line != line || old.suffix != suffix;
+  bool shouldRepaint(_TempCurve old) => old.temps != temps || old.line != line || old.every != every;
 }
 
 /// The coming week as cards you swipe sideways. Tap one for the full forecast text.
