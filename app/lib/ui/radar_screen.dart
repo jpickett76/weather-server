@@ -81,7 +81,7 @@ class _RadarScreenState extends State<RadarScreen> {
       final r = await widget.app.fromAnyServer((api) => api.radar());
       // The forecast comes in 15-minute steps; hourly is plenty for seeing what's coming, and a quarter of the data.
       final frames = r.value.frames.where((f) => !f.future || f.time.minute == 0).toList();
-      final trimmed = Radar(frames, r.value.credit, r.value.futureError, r.value.overlays);
+      final trimmed = Radar(frames, r.value.credit, r.value.futureError, r.value.overlays, r.value.basemap);
       final now = frames.lastIndexWhere((f) => !f.future);
       setState(() {
         radar = trimmed;
@@ -195,8 +195,9 @@ class _RadarScreenState extends State<RadarScreen> {
     // The frame on show plus the next two are kept on the map (the hidden ones invisible), so their pictures are
     // already loaded when the animation gets to them: no blinking. Each fades in over the one before.
     final window = frames.isEmpty ? const <int>{} : {for (var k = -1; k <= 2; k++) (index + k) % frames.length};
-    // CARTO's muted base maps make the radar colours stand out; place names go on top of the radar.
-    final style = dark ? 'dark' : 'light';
+    // The server picks the base map: CARTO's muted maps (place names drawn above the radar) when it has a CARTO key.
+    final basemap = radar?.basemap ?? Basemap.fallback;
+    final labels = basemap.labels(dark);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Radar'), actions: [
@@ -222,8 +223,9 @@ class _RadarScreenState extends State<RadarScreen> {
               ),
               children: [
                 TileLayer(
-                  urlTemplate: 'https://{s}.basemaps.cartocdn.com/${style}_nolabels/{z}/{x}/{y}.png',
-                  subdomains: const ['a', 'b', 'c', 'd'],
+                  key: ValueKey('base-${basemap.base(dark)}'),
+                  urlTemplate: basemap.base(dark),
+                  subdomains: basemap.subdomains,
                   userAgentPackageName: _agent,
                   panBuffer: 0,
                 ),
@@ -247,12 +249,14 @@ class _RadarScreenState extends State<RadarScreen> {
                         userAgentPackageName: _agent,
                       ),
                     ),
-                TileLayer(
-                  urlTemplate: 'https://{s}.basemaps.cartocdn.com/${style}_only_labels/{z}/{x}/{y}.png',
-                  subdomains: const ['a', 'b', 'c', 'd'],
-                  userAgentPackageName: _agent,
-                  panBuffer: 0,
-                ),
+                if (labels != null)
+                  TileLayer(
+                    key: ValueKey('labels-$labels'),
+                    urlTemplate: labels,
+                    subdomains: basemap.subdomains,
+                    userAgentPackageName: _agent,
+                    panBuffer: 0,
+                  ),
                 MarkerLayer(markers: [
                   if (place != null) Marker(point: center, child: const Icon(Icons.place, color: Colors.red, size: 32)),
                   if (me != null)
@@ -276,7 +280,7 @@ class _RadarScreenState extends State<RadarScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     color: (dark ? Colors.black : Colors.white).withValues(alpha: 0.7),
                     child: Text(
-                      '© OpenStreetMap contributors © CARTO · ${radar?.credit.isNotEmpty == true ? radar!.credit : 'Radar: NOAA'}',
+                      '${basemap.credit} · ${radar?.credit.isNotEmpty == true ? radar!.credit : 'Radar: NOAA'}',
                       style: TextStyle(fontSize: 9, color: dark ? Colors.white70 : Colors.black87),
                     ),
                   ),

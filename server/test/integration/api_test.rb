@@ -340,6 +340,22 @@ class ApiTest < ActionDispatch::IntegrationTest
     assert_nil data["hourly"].first["pressure_inhg"]
   end
 
+  test "the radar's base map is CARTO's when the server has a key, and OpenStreetMap's otherwise" do
+    sign_in
+    map = api(:get, "radar")["basemap"]
+    assert_equal ["openstreetmap", nil], [map["provider"], map["light"]["labels"]]
+    assert_match "tile.openstreetmap.org", map["dark"]["base"]
+
+    ENV["CARTO_BASEMAP_API_KEY"] = "k3y with spaces"
+    map = api(:get, "radar")["basemap"]
+    assert_equal "carto", map["provider"]
+    assert_equal "https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}.png?key=k3y+with+spaces", map["dark"]["base"]
+    assert_match "light_only_labels", map["light"]["labels"]
+    assert_equal %w[a b c d], map["subdomains"]
+  ensure
+    ENV.delete("CARTO_BASEMAP_API_KEY")
+  end
+
   test "a map layer service that's down is simply left out" do
     sign_in
     fake_web.down(/natl_fcst_wx_chart/)

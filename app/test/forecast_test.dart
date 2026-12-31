@@ -164,4 +164,23 @@ void main() {
     expect(r.pressureCredit, contains('Open-Meteo'));
     expect(WeatherReport({}).pressureHours, isEmpty);
   });
+
+  test('uses the base map the server chooses, with OpenStreetMap as the fallback', () {
+    final carto = Radar.fromJson({
+      'past': [], 'future': [],
+      'basemap': {
+        'provider': 'carto', 'subdomains': ['a', 'b'], 'credit': '© OpenStreetMap contributors © CARTO',
+        'light': {'base': 'https://{s}.carto.example/light_nolabels/{z}/{x}/{y}.png?key=k', 'labels': 'https://{s}.carto.example/light_only_labels/{z}/{x}/{y}.png?key=k'},
+        'dark': {'base': 'https://{s}.carto.example/dark_nolabels/{z}/{x}/{y}.png?key=k', 'labels': null},
+      },
+    }).basemap;
+    expect(carto.base(false), contains('light_nolabels'));
+    expect(carto.base(true), contains('dark_nolabels'));
+    expect(carto.labels(false), contains('only_labels'));
+    expect(carto.labels(true), isNull);
+    expect(carto.subdomains, ['a', 'b']);
+    final none = Radar.fromJson({'past': [], 'future': []}).basemap;
+    expect(none.base(false), contains('openstreetmap'));
+    expect(none.labels(false), isNull);
+  });
 }

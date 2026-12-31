@@ -179,7 +179,7 @@ class RadarFrame {
 }
 
 class Radar {
-  Radar(this.frames, this.credit, this.futureError, [this.overlays = const []]);
+  Radar(this.frames, this.credit, this.futureError, [this.overlays = const [], this.basemap = Basemap.fallback]);
 
   factory Radar.fromJson(Map<String, dynamic> j) {
     RadarFrame frame(Map<String, dynamic> f, bool future) {
@@ -199,6 +199,7 @@ class Radar {
       j['credit'] as String? ?? '',
       j['future_error'] as String?,
       _list(j['overlays']).map(MapOverlay.new).toList(),
+      j['basemap'] is Map<String, dynamic> ? Basemap(j['basemap'] as Map<String, dynamic>) : Basemap.fallback,
     );
   }
 
@@ -206,6 +207,7 @@ class Radar {
   final String credit;
   final String? futureError;
   final List<MapOverlay> overlays;
+  final Basemap basemap;
 }
 
 class RiverGauge {
@@ -327,4 +329,25 @@ class MapOverlay {
   bool get onByDefault => j['on'] == true;
   String get url => j['url'] as String? ?? '';
   String get layers => j['layers'] as String? ?? '';
+}
+
+/// The map under the radar, chosen by the server: CARTO's muted maps when it has a key, OpenStreetMap otherwise.
+class Basemap {
+  const Basemap(this.j);
+  final Map<String, dynamic> j;
+
+  static const fallback = Basemap({
+    'provider': 'openstreetmap',
+    'subdomains': <String>[],
+    'light': {'base': 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'},
+    'dark': {'base': 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'},
+    'credit': '© OpenStreetMap contributors',
+  });
+
+  Map<String, dynamic> _style(bool dark) => (j[dark ? 'dark' : 'light'] as Map<String, dynamic>?) ?? const {};
+  String base(bool dark) => _style(dark)['base'] as String? ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  /// Place names drawn above the radar; null when the base map already has them.
+  String? labels(bool dark) => _style(dark)['labels'] as String?;
+  List<String> get subdomains => (j['subdomains'] as List? ?? const []).cast<String>();
+  String get credit => j['credit'] as String? ?? '© OpenStreetMap contributors';
 }

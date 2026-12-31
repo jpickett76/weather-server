@@ -22,7 +22,7 @@ class RadarFrames
     past, source = mrms_frames || [iem_frames, "nexrad"]
     future, error = future_frames(after: past.last[:time])
     credit = source == "mrms" ? "Radar: NOAA MRMS" : "Radar: NWS NEXRAD via Iowa Environmental Mesonet"
-    { past:, future:, future_error: error, source:, overlays:,
+    { past:, future:, future_error: error, source:, overlays:, basemap: Basemap.as_json,
       credit: "#{credit}. Future radar: NOAA HRRR model via Iowa Environmental Mesonet." }.as_json
   end
 

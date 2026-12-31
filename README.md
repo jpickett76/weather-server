@@ -174,5 +174,6 @@ MIT for the code. The government data is public domain. Please credit the Iowa E
 The pressure forecast comes through Open-Meteo, which is free for non-commercial use and asks for credit (the app shows
 it); see their [terms](https://open-meteo.com/en/terms) before using this commercially. Place search uses OpenStreetMap's
 Nominatim, under its [usage policy](https://operations.osmfoundation.org/policies/nominatim/). The radar's base map is
-CARTO's free basemap tiles, © OpenStreetMap contributors © CARTO, under CARTO's
-[terms](https://carto.com/basemaps).
+CARTO's muted basemap when `CARTO_BASEMAP_API_KEY` is set (a free key for non-commercial use, up to 5 million tiles a
+month: https://carto.com/basemaps/apikey; without one CARTO only shows an "API key required" watermark), and
+OpenStreetMap's standard map otherwise. Use your own key: CARTO asks that keys aren't shared between projects.
