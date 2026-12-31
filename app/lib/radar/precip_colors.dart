@@ -74,13 +74,35 @@ const snowScale = <(int, Color)>[
   (35, Color(0xFF143A8F)),
 ];
 
+// On a dark map the same colours look dim, so dark mode gets brighter rain and snow that turns white, which stands
+// out on dark and can't be mistaken for rain. (White would vanish on the light map, so light mode keeps its blues.)
+const rainScaleDark = <(int, Color)>[
+  (5, Color(0xFF3DF06A)),
+  (15, Color(0xFF22D14E)),
+  (25, Color(0xFF12B03C)),
+  (33, Color(0xFFFFEA3D)),
+  (40, Color(0xFFFFB81F)),
+  (45, Color(0xFFFF7E1A)),
+  (50, Color(0xFFFF2E2E)),
+  (55, Color(0xFFE0002E)),
+  (60, Color(0xFFFF5CFF)),
+];
+
+// Light snow icy blue, getting whiter as it gets heavier.
+const snowScaleDark = <(int, Color)>[
+  (5, Color(0xFF8FC9FF)),
+  (12, Color(0xFFB8DDFF)),
+  (20, Color(0xFFDCEEFF)),
+  (28, Color(0xFFFFFFFF)),
+];
+
 const hailColor = Color(0xFFFF4DFF);
 
 /// The colour to paint, or null for "leave this pixel empty". Unknown kinds are drawn as rain.
-Color? paintFor(PrecipKind? kind, int dbz) {
+Color? paintFor(PrecipKind? kind, int dbz, {bool dark = false}) {
   if (dbz < minDbz) return null;
   if (kind == PrecipKind.hail) return hailColor;
-  final scale = kind == PrecipKind.snow ? snowScale : rainScale;
+  final scale = kind == PrecipKind.snow ? (dark ? snowScaleDark : snowScale) : (dark ? rainScaleDark : rainScale);
   var color = scale.first.$2;
   for (final (from, c) in scale) {
     if (dbz >= from) color = c;
@@ -90,13 +112,13 @@ Color? paintFor(PrecipKind? kind, int dbz) {
 
 /// Repaints one tile. [intensity] and [type] are RGBA bytes of NOAA's two pictures of the same square
 /// ([type] may be null if it didn't load); returns RGBA bytes of the coloured picture.
-Uint8List recolor(Uint8List intensity, Uint8List? type) {
+Uint8List recolor(Uint8List intensity, Uint8List? type, {bool dark = false}) {
   final out = Uint8List(intensity.length);
   for (var i = 0; i + 3 < intensity.length; i += 4) {
     if (intensity[i + 3] < 128) continue; // no echo here
     final rgb = (intensity[i] << 16) | (intensity[i + 1] << 8) | intensity[i + 2];
     final kind = type == null || type[i + 3] < 128 ? null : kindFor((type[i] << 16) | (type[i + 1] << 8) | type[i + 2]);
-    final c = paintFor(kind, dbzFor(rgb));
+    final c = paintFor(kind, dbzFor(rgb), dark: dark);
     if (c == null) continue;
     final argb = c.toARGB32();
     out[i] = (argb >> 16) & 255;

@@ -18,14 +18,17 @@ class PrecipTileProvider extends TileProvider {
     required this.typeUrl,
     required this.typeLayer,
     required this.time,
+    this.dark = false,
   });
 
   final String intensityUrl, intensityLayer, typeUrl, typeLayer, time;
+  final bool dark; // brighter colours for a dark map
 
   @override
   ImageProvider getImage(TileCoordinates coordinates, TileLayer options) => PrecipTileImage(
         wmsTileUrl(intensityUrl, intensityLayer, time, coordinates),
         wmsTileUrl(typeUrl, typeLayer, time, coordinates),
+        dark: dark,
       );
 }
 
@@ -44,9 +47,10 @@ String wmsTileUrl(String base, String layer, String time, TileCoordinates c) {
 
 @immutable
 class PrecipTileImage extends ImageProvider<PrecipTileImage> {
-  const PrecipTileImage(this.intensity, this.type);
+  const PrecipTileImage(this.intensity, this.type, {this.dark = false});
 
   final String intensity, type;
+  final bool dark;
   static final _client = http.Client();
 
   @override
@@ -59,7 +63,7 @@ class PrecipTileImage extends ImageProvider<PrecipTileImage> {
   Future<ImageInfo> _load() async {
     final results = await Future.wait([_pixels(intensity), _pixels(type).catchError((_) => null)]);
     final strength = results[0]!;
-    final pixels = recolor(strength.$1, results[1]?.$1);
+    final pixels = recolor(strength.$1, results[1]?.$1, dark: dark);
     final done = Completer<ui.Image>();
     ui.decodeImageFromPixels(pixels, strength.$2, strength.$3, ui.PixelFormat.rgba8888, done.complete);
     return ImageInfo(image: await done.future);
@@ -80,8 +84,9 @@ class PrecipTileImage extends ImageProvider<PrecipTileImage> {
   }
 
   @override
-  bool operator ==(Object other) => other is PrecipTileImage && other.intensity == intensity && other.type == type;
+  bool operator ==(Object other) =>
+      other is PrecipTileImage && other.intensity == intensity && other.type == type && other.dark == dark;
 
   @override
-  int get hashCode => Object.hash(intensity, type);
+  int get hashCode => Object.hash(intensity, type, dark);
 }

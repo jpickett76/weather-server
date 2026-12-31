@@ -111,6 +111,9 @@ class AppState extends ChangeNotifier {
   String? selectedPlaceKey;
   bool loaded = false;
 
+  /// The radar map's look: 'auto' (match the phone's light or dark mode), 'light' or 'dark'.
+  String mapStyle = 'auto';
+
   ServerApi api(ServerEntry s) => ServerApi(s.url, token: s.token, client: _client?.call());
 
   SavedPlace? get selectedPlace =>
@@ -125,6 +128,7 @@ class AppState extends ChangeNotifier {
       servers..clear()..addAll((j['servers'] as List).cast<Map<String, dynamic>>().map(ServerEntry.fromJson));
       places..clear()..addAll((j['places'] as List).cast<Map<String, dynamic>>().map(SavedPlace.fromJson));
       selectedPlaceKey = j['selected'] as String?;
+      mapStyle = j['map_style'] as String? ?? 'auto';
     }
     loaded = true;
     notifyListeners();
@@ -135,6 +139,7 @@ class AppState extends ChangeNotifier {
       'servers': servers.map((s) => s.toJson()).toList(),
       'places': places.map((p) => p.toJson()).toList(),
       'selected': selectedPlaceKey,
+      'map_style': mapStyle,
     }));
     notifyListeners();
   }
@@ -280,6 +285,11 @@ class AppState extends ChangeNotifier {
     if (selectedPlaceKey == place.key) selectedPlaceKey = places.firstOrNull?.key;
     await _save();
     await syncAllPlaces();
+  }
+
+  Future<void> setMapStyle(String style) async {
+    mapStyle = style;
+    await _save();
   }
 
   Future<void> selectPlace(SavedPlace place) async {

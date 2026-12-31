@@ -14,6 +14,16 @@ import 'format.dart';
 
 const _agent = 'io.github.jpickett76.weather';
 
+// CARTO's dark map is nearly black with faint borders. This lifts it to charcoal (slightly blue) and brightens its
+// lines and water, so you can still see where you are under the radar.
+const _liftDarkMap = ColorFilter.matrix(<double>[
+  1.8, 0, 0, 0, 16, //
+  0, 1.8, 0, 0, 18,
+  0, 0, 1.8, 0, 24,
+  0, 0, 0, 1, 0,
+]);
+const _noFilter = ColorFilter.matrix(<double>[1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0]);
+
 class RadarScreen extends StatefulWidget {
   const RadarScreen(this.app, {super.key});
   final AppState app;
@@ -120,6 +130,23 @@ class _RadarScreenState extends State<RadarScreen> {
         builder: (sheet, refresh) => SafeArea(
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const ListTile(title: Text('Map style')),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'auto', label: Text('Match phone'), icon: Icon(Icons.brightness_auto)),
+                    ButtonSegment(value: 'light', label: Text('Light'), icon: Icon(Icons.light_mode)),
+                    ButtonSegment(value: 'dark', label: Text('Dark'), icon: Icon(Icons.dark_mode)),
+                  ],
+                  selected: {widget.app.mapStyle},
+                  onSelectionChanged: (v) async {
+                    await widget.app.setMapStyle(v.first);
+                    setState(() {});
+                    refresh(() {});
+                  },
+                ),
+              ),
               const ListTile(title: Text('Map layers'), subtitle: Text('Shown on top of the radar. From NOAA.')),
               for (final o in radar!.overlays)
                 SwitchListTile(
@@ -146,12 +173,13 @@ class _RadarScreenState extends State<RadarScreen> {
 
   /// One radar frame as a map layer: NOAA MRMS coloured by rain/snow/hail when the type layer is available,
   /// plain MRMS otherwise, or the forecast model's tiles (which already show rain, snow and mix in their own colours).
-  Widget _frameLayer(RadarFrame f) {
+  Widget _frameLayer(RadarFrame f, {required bool dark}) {
     if (f.isWms && f.typeUrl != null) {
       return TileLayer(
-        key: ValueKey('frame-${f.key}'),
+        key: ValueKey('frame-${f.key}-$dark'),
         tileProvider: PrecipTileProvider(
-            intensityUrl: f.wmsUrl!, intensityLayer: f.wmsLayers!, typeUrl: f.typeUrl!, typeLayer: f.typeLayers!, time: f.wmsTime!),
+            intensityUrl: f.wmsUrl!, intensityLayer: f.wmsLayers!, typeUrl: f.typeUrl!, typeLayer: f.typeLayers!, time: f.wmsTime!,
+            dark: dark),
         panBuffer: 0,
         tileDisplay: const TileDisplay.instantaneous(),
         userAgentPackageName: _agent,
@@ -182,7 +210,11 @@ class _RadarScreenState extends State<RadarScreen> {
   @override
   Widget build(BuildContext context) {
     final place = widget.app.selectedPlace;
-    final dark = Theme.of(context).brightness == Brightness.dark;
+    final dark = switch (widget.app.mapStyle) {
+      'light' => false,
+      'dark' => true,
+      _ => Theme.of(context).brightness == Brightness.dark,
+    };
     final center = place == null ? const LatLng(39.83, -98.58) : LatLng(place.lat, place.lon); // middle of the US
     final frames = radar?.frames ?? const <RadarFrame>[];
     final index = frames.isEmpty ? 0 : frame.clamp(0, frames.length - 1);
@@ -222,19 +254,22 @@ class _RadarScreenState extends State<RadarScreen> {
                 },
               ),
               children: [
-                TileLayer(
-                  key: ValueKey('base-${basemap.base(dark)}'),
-                  urlTemplate: basemap.base(dark),
-                  subdomains: basemap.subdomains,
-                  userAgentPackageName: _agent,
-                  panBuffer: 0,
+                ColorFiltered(
+                  colorFilter: dark ? _liftDarkMap : _noFilter,
+                  child: TileLayer(
+                    key: ValueKey('base-${basemap.base(dark)}'),
+                    urlTemplate: basemap.base(dark),
+                    subdomains: basemap.subdomains,
+                    userAgentPackageName: _agent,
+                    panBuffer: 0,
+                  ),
                 ),
                 for (final i in window)
                   AnimatedOpacity(
                     key: ValueKey('fade-${frames[i].key}'),
-                    opacity: i == index ? 0.85 : 0,
+                    opacity: i == index ? (dark ? 1.0 : 0.85) : 0, // full strength on a dark map
                     duration: const Duration(milliseconds: 250),
-                    child: _frameLayer(frames[i]),
+                    child: _frameLayer(frames[i], dark: dark),
                   ),
                 for (final o in radar?.overlays ?? const <MapOverlay>[])
                   if (shown?.contains(o.id) ?? false)
@@ -333,7 +368,7 @@ class _RadarScreenState extends State<RadarScreen> {
                             child: Text(fast ? '2×' : '1×'),
                           ),
                         ]),
-                        const _Legend(),
+                        _Legend(dark: dark),
                       ]),
           ),
         ),
@@ -434,7 +469,8 @@ class _Timeline extends StatelessWidget {
 
 /// What the colours mean.
 class _Legend extends StatelessWidget {
-  const _Legend();
+  const _Legend({required this.dark});
+  final bool dark;
 
   @override
   Widget build(BuildContext context) {
@@ -454,9 +490,9 @@ class _Legend extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 2, 4, 0),
       child: Row(children: [
-        bar('Rain', rainScale.map((e) => e.$2).toList()),
+        bar('Rain', (dark ? rainScaleDark : rainScale).map((e) => e.$2).toList()),
         const SizedBox(width: 12),
-        bar('Snow', snowScale.map((e) => e.$2).toList()),
+        bar('Snow', (dark ? snowScaleDark : snowScale).map((e) => e.$2).toList()),
         const SizedBox(width: 12),
         Container(width: 10, height: 10, decoration: const BoxDecoration(color: hailColor, shape: BoxShape.circle)),
         const SizedBox(width: 4),

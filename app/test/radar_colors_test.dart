@@ -36,6 +36,8 @@ void main() {
     expect(paintFor(PrecipKind.snow, 22), snowScale[2].$2);
     expect(paintFor(PrecipKind.hail, 30), hailColor);
     expect(paintFor(null, 20), rainScale[1].$2); // unknown kind is drawn as rain
+    expect(paintFor(PrecipKind.snow, 30, dark: true), const ui.Color(0xFFFFFFFF)); // heavy snow is white on a dark map
+    expect(paintFor(PrecipKind.rain, 20, dark: true), rainScaleDark[1].$2);
   });
 
   test('repaints pixels and leaves empty ones empty', () {
@@ -86,6 +88,11 @@ void main() {
       ui.decodeImageFromPixels(out, w, h, ui.PixelFormat.rgba8888, done.complete);
       final png = await (await done.future).toByteData(format: ui.ImageByteFormat.png);
       File('$samples/recolored.png').writeAsBytesSync(png!.buffer.asUint8List());
+      final darkOut = recolor(strength, type, dark: true);
+      final darkDone = Completer<ui.Image>();
+      ui.decodeImageFromPixels(darkOut, w, h, ui.PixelFormat.rgba8888, darkDone.complete);
+      final darkPng = await (await darkDone.future).toByteData(format: ui.ImageByteFormat.png);
+      File('$samples/recolored_dark.png').writeAsBytesSync(darkPng!.buffer.asUint8List());
     });
   }, skip: samples == null);
 }
