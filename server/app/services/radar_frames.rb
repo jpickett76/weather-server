@@ -10,6 +10,10 @@
 class RadarFrames
   HOST = "https://mesonet.agron.iastate.edu"
   LATEST_RUN = "#{HOST}/data/gis/images/4326/hrrr/refd_1080.json"
+  # Iowa State serves its map tiles from iem.weather.im (its own domain) and redirects mesonet.agron.iastate.edu tile
+  # addresses there. The redirect has no cross-site permission header, so a browser won't follow it for the web app:
+  # point at the tile host directly.
+  TILE_HOST = "https://iem.weather.im"
   MRMS = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_bref_qcd/ows"
   MRMS_LAYER = "conus_bref_qcd"
   # What's falling (rain, snow, hail) for the same moment. The app colours the radar with it. Its times are a little
@@ -110,5 +114,5 @@ class RadarFrames
     [[], e.is_a?(Upstream::Error) ? e.message : "Future radar is not available right now"]
   end
 
-  def tiles(cache, layer) = "#{HOST}/#{cache}/tile.py/1.0.0/#{layer}/{z}/{x}/{y}.png"
+  def tiles(cache, layer) = "#{TILE_HOST}/#{cache}/tile.py/1.0.0/#{layer}/{z}/{x}/{y}.png"
 end

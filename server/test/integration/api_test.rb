@@ -152,6 +152,7 @@ class ApiTest < ActionDispatch::IntegrationTest
     assert_equal "2026-12-28T20:00:00.000Z", data["past"].last["time"]
     assert_equal "2026-12-28T20:15:00.000Z", data["future"].first["time"]
     assert_includes data["future"].first["tiles"], "hrrr::REFP-F0135-202612281800/{z}/{x}/{y}.png"
+    assert data["future"].first["tiles"].start_with?("https://iem.weather.im/cache/") # no redirect for browsers to trip on
     assert_equal "2026-12-29T12:00:00.000Z", data["future"].last["time"]
   end
 
