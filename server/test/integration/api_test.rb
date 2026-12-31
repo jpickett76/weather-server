@@ -157,12 +157,12 @@ class ApiTest < ActionDispatch::IntegrationTest
 
   test "the weeks after the 7-day forecast come from NOAA's outlooks" do
     sign_in
-    travel_to Time.utc(2026, 12, 30, 15)
     outlook = api(:get, "weather", lat: 40.7128, lon: -74.0060)["outlook"]
+    today = Time.current.utc.to_date # the fake outlook runs from 6 to 10 days after today
     assert_equal ["6-10 days", "8-14 days"], outlook.map { _1["period"] }
     assert_equal({ "category" => "Above", "summary" => "Warmer than normal", "probability" => 70 }, outlook[0]["temperature"])
     assert_equal "Drier than normal", outlook[0]["precipitation"]["summary"]
-    assert_equal ["2027-01-05", "2027-01-09"], outlook[0].values_at("start", "end")
+    assert_equal [(today + 6).iso8601, (today + 10).iso8601], outlook[0].values_at("start", "end")
     assert_equal({ "category" => "EC", "summary" => "Equal chances", "probability" => nil }, outlook[1]["temperature"])
     assert_equal "Wetter than normal", outlook[1]["precipitation"]["summary"]
   end
