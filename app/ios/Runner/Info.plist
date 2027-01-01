@@ -9,7 +9,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Used once, when you add a place, to fill in where you are.</string>
 	<key>CFBundleDisplayName</key>
-	<string>Weather</string>
+	<string>Home Front</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

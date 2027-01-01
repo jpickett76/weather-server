@@ -3,7 +3,8 @@
 [![Tests](https://github.com/jpickett76/weather-server/actions/workflows/test.yml/badge.svg)](https://github.com/jpickett76/weather-server/actions/workflows/test.yml)
 
 An ad-free weather service you run yourself, built on free US government data (plus a NOAA pressure model through Open-Meteo). Rails 8, PostgreSQL, no Redis.
-The phone app connects to it and will live in `/app`. Run one server, or several in different places so
+
+The phone app, **Home Front**, connects to it and lives in `/app`. Run one server, or several in different places so
 alerts keep coming when one loses power (see [Run more than one server](#run-more-than-one-server)).
 
 | What you get | Where it comes from |

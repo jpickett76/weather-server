@@ -39,7 +39,7 @@ class WeatherApp extends StatelessWidget {
     ThemeData theme(Brightness b) => ThemeData(colorScheme: .fromSeed(seedColor: const Color(0xFF1565C0), brightness: b));
     return MaterialApp(
       scaffoldMessengerKey: messenger,
-      title: 'Weather',
+      title: 'Home Front',
       theme: theme(Brightness.light),
       darkTheme: theme(Brightness.dark),
       home: ListenableBuilder(

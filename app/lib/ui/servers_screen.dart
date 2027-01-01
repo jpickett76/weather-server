@@ -170,7 +170,7 @@ class _AddServerScreenState extends State<AddServerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.firstRun ? 'Welcome' : 'Add a server')),
+      appBar: AppBar(title: Text(widget.firstRun ? 'Welcome to Home Front' : 'Add a server')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         if (widget.firstRun) ...[
           Text('Ad-free weather from the National Weather Service, through a weather server you or someone you know runs.',

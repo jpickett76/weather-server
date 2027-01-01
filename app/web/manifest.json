@@ -1,9 +1,9 @@
 {
-    "name": "Weather",
-    "short_name": "Weather",
+    "name": "Home Front",
+    "short_name": "Home Front",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#1565C0",
+    "background_color": "#0D1B3E",
     "theme_color": "#1565C0",
     "description": "Ad-free weather and alerts from your own weather server",
     "orientation": "portrait-primary",
