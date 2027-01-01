@@ -39,6 +39,7 @@ class _RadarScreenState extends State<RadarScreen> {
   Timer? player;
   bool fast = false;
   Set<String>? shown; // which map layers are switched on; starts with the server's defaults
+  bool clouds = true; // satellite clouds under the radar
   DateTime? loadedAt;
   final map = MapController();
   String? centeredOn; // the place the map was last moved to
@@ -91,7 +92,7 @@ class _RadarScreenState extends State<RadarScreen> {
       final r = await widget.app.fromAnyServer((api) => api.radar());
       // The forecast comes in 15-minute steps; hourly is plenty for seeing what's coming, and a quarter of the data.
       final frames = r.value.frames.where((f) => !f.future || f.time.minute == 0).toList();
-      final trimmed = Radar(frames, r.value.credit, r.value.futureError, r.value.overlays, r.value.basemap);
+      final trimmed = Radar(frames, r.value.credit, r.value.futureError, r.value.overlays, r.value.basemap, r.value.clouds);
       final now = frames.lastIndexWhere((f) => !f.future);
       setState(() {
         radar = trimmed;
@@ -147,7 +148,18 @@ class _RadarScreenState extends State<RadarScreen> {
                   },
                 ),
               ),
-              const ListTile(title: Text('Map layers'), subtitle: Text('Shown on top of the radar. From NOAA.')),
+              const ListTile(title: Text('Map layers'), subtitle: Text('From NOAA.')),
+              if (radar!.clouds != null)
+                SwitchListTile(
+                  title: const Text('Clouds'),
+                  subtitle: const Text('Latest satellite picture, under the radar. It stays put while the radar plays. '
+                      'Low cloud shows in daytime only.'),
+                  value: clouds,
+                  onChanged: (on) {
+                    setState(() => clouds = on);
+                    refresh(() {});
+                  },
+                ),
               for (final o in radar!.overlays)
                 SwitchListTile(
                   title: Text(o.name),
@@ -264,6 +276,14 @@ class _RadarScreenState extends State<RadarScreen> {
                     panBuffer: 0,
                   ),
                 ),
+                if (clouds && radar?.clouds != null)
+                  TileLayer(
+                    key: ValueKey('clouds-${radar!.clouds!.infrared}-$dark'),
+                    tileProvider: CloudTileProvider(infrared: radar!.clouds!.infrared, visible: radar!.clouds!.visible, dark: dark),
+                    maxNativeZoom: radar!.clouds!.maxNativeZoom, // the satellite sees about 1-2 km; closer adds nothing
+                    panBuffer: 0,
+                    userAgentPackageName: _agent,
+                  ),
                 for (final i in window)
                   AnimatedOpacity(
                     key: ValueKey('fade-${frames[i].key}'),

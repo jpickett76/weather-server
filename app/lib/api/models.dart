@@ -179,7 +179,7 @@ class RadarFrame {
 }
 
 class Radar {
-  Radar(this.frames, this.credit, this.futureError, [this.overlays = const [], this.basemap = Basemap.fallback]);
+  Radar(this.frames, this.credit, this.futureError, [this.overlays = const [], this.basemap = Basemap.fallback, this.clouds]);
 
   factory Radar.fromJson(Map<String, dynamic> j) {
     RadarFrame frame(Map<String, dynamic> f, bool future) {
@@ -200,6 +200,9 @@ class Radar {
       j['future_error'] as String?,
       _list(j['overlays']).map(MapOverlay.new).toList(),
       j['basemap'] is Map<String, dynamic> ? Basemap(j['basemap'] as Map<String, dynamic>) : Basemap.fallback,
+      j['clouds'] is Map<String, dynamic> && (j['clouds'] as Map)['infrared'] is String
+          ? SatelliteClouds(j['clouds'] as Map<String, dynamic>)
+          : null,
     );
   }
 
@@ -208,6 +211,16 @@ class Radar {
   final String? futureError;
   final List<MapOverlay> overlays;
   final Basemap basemap;
+  final SatelliteClouds? clouds; // null from servers that don't offer them
+}
+
+/// The latest GOES-East satellite pictures, as tile templates, for drawing clouds under the radar.
+class SatelliteClouds {
+  const SatelliteClouds(this.j);
+  final Map<String, dynamic> j;
+  String get infrared => j['infrared'] as String;
+  String? get visible => j['visible'] as String?;
+  int get maxNativeZoom => (j['max_native_zoom'] as num?)?.toInt() ?? 8;
 }
 
 class RiverGauge {

@@ -21,16 +21,28 @@ class RadarFrames
   MRMS_TYPE = "https://opengeo.ncep.noaa.gov/geoserver/conus/conus_pcpn_typ/ows"
   MRMS_TYPE_LAYER = "conus_pcpn_typ"
   STEP = 5.minutes # spacing between frames in the past hour
+  # Clouds from the GOES-East weather satellite, a new picture every 5 minutes. The app turns them into see-through
+  # clouds under the radar: infrared (cold cloud tops, day and night) and visible light (low grey cloud, daytime only).
+  # https://mesonet.agron.iastate.edu/ogc/
+  CLOUD_LAYERS = { infrared: "goes_east_conus_ch13", visible: "goes_east_conus_ch02" }.freeze
 
   def as_json(*)
     past, source = mrms_frames || [iem_frames, "nexrad"]
     future, error = future_frames(after: past.last[:time])
     credit = source == "mrms" ? "Radar: NOAA MRMS" : "Radar: NWS NEXRAD via Iowa Environmental Mesonet"
-    { past:, future:, future_error: error, source:, overlays:, basemap: Basemap.as_json,
-      credit: "#{credit}. Future radar: NOAA HRRR model via Iowa Environmental Mesonet." }.as_json
+    { past:, future:, future_error: error, source:, overlays:, clouds:, basemap: Basemap.as_json,
+      credit: "#{credit}. Future radar: NOAA HRRR model via Iowa Environmental Mesonet. " \
+              "Clouds: NOAA GOES-East via Iowa Environmental Mesonet." }.as_json
   end
 
   private
+
+  # The tile addresses stay the same as the pictures change, so each 5 minutes gets its own "v" and the app fetches
+  # the new picture instead of reusing the one it has.
+  def clouds
+    version = Time.current.to_i / STEP.to_i
+    CLOUD_LAYERS.transform_values { "#{tiles('cache', _1)}?v=#{version}" }.merge(max_native_zoom: 8)
+  end
 
   # Extra map layers the app can switch on over the radar, all NOAA WMS services.
   # A WMS service numbers its layers differently from the same service's REST listing (often in reverse), so each

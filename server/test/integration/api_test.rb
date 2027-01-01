@@ -290,6 +290,19 @@ class ApiTest < ActionDispatch::IntegrationTest
     assert_not data["errors"].key?("air_quality")
   end
 
+  test "radar includes the latest satellite clouds, with addresses that change every 5 minutes" do
+    sign_in
+    fake_web.on(/refd_1080.json/, { model_init_utc: "2027-01-01T14:00:00Z" })
+    travel_to Time.utc(2027, 1, 1, 15, 2) do
+      clouds = api(:get, "radar")["clouds"]
+      assert_equal "https://iem.weather.im/cache/tile.py/1.0.0/goes_east_conus_ch13/{z}/{x}/{y}.png?v=5996052", clouds["infrared"]
+      assert_match %r{/goes_east_conus_ch02/\{z\}/\{x\}/\{y\}\.png\?v=5996052\z}, clouds["visible"]
+      assert_equal 8, clouds["max_native_zoom"]
+      travel 5.minutes
+      refute_equal clouds["infrared"], api(:get, "radar")["clouds"]["infrared"]
+    end
+  end
+
   test "radar map layers are found by name, not by NOAA's layer numbers" do
     sign_in
     overlays = api(:get, "radar")["overlays"].index_by { _1["id"] }
