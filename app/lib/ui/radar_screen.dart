@@ -39,7 +39,7 @@ class _RadarScreenState extends State<RadarScreen> {
   Timer? player;
   bool fast = false;
   Set<String>? shown; // which map layers are switched on; starts with the server's defaults
-  bool clouds = true; // satellite clouds under the radar
+  bool clouds = false; // satellite clouds under the radar, shown only with the current frame
   DateTime? loadedAt;
   final map = MapController();
   String? centeredOn; // the place the map was last moved to
@@ -152,7 +152,7 @@ class _RadarScreenState extends State<RadarScreen> {
               if (radar!.clouds != null)
                 SwitchListTile(
                   title: const Text('Clouds'),
-                  subtitle: const Text('Latest satellite picture, under the radar. It stays put while the radar plays. '
+                  subtitle: const Text('Latest satellite picture, under the radar. Shown for now only, so it hides while the radar plays. '
                       'Low cloud shows in daytime only.'),
                   value: clouds,
                   onChanged: (on) {
@@ -276,13 +276,19 @@ class _RadarScreenState extends State<RadarScreen> {
                     panBuffer: 0,
                   ),
                 ),
+                // The satellite picture is of right now, so it fades out while the loop plays or the timeline is
+                // on another time, rather than sit still under radar that's moving.
                 if (clouds && radar?.clouds != null)
-                  TileLayer(
-                    key: ValueKey('clouds-${radar!.clouds!.infrared}-$dark'),
-                    tileProvider: CloudTileProvider(infrared: radar!.clouds!.infrared, visible: radar!.clouds!.visible, dark: dark),
-                    maxNativeZoom: radar!.clouds!.maxNativeZoom, // the satellite sees about 1-2 km; closer adds nothing
-                    panBuffer: 0,
-                    userAgentPackageName: _agent,
+                  AnimatedOpacity(
+                    opacity: player == null && index == frames.lastIndexWhere((f) => !f.future) ? 1 : 0,
+                    duration: const Duration(milliseconds: 300),
+                    child: TileLayer(
+                      key: ValueKey('clouds-${radar!.clouds!.infrared}-$dark'),
+                      tileProvider: CloudTileProvider(infrared: radar!.clouds!.infrared, visible: radar!.clouds!.visible, dark: dark),
+                      maxNativeZoom: radar!.clouds!.maxNativeZoom, // the satellite sees about 1-2 km; closer adds nothing
+                      panBuffer: 0,
+                      userAgentPackageName: _agent,
+                    ),
                   ),
                 for (final i in window)
                   AnimatedOpacity(

@@ -307,7 +307,7 @@ class ApiTest < ActionDispatch::IntegrationTest
     sign_in
     overlays = api(:get, "radar")["overlays"].index_by { _1["id"] }
     assert_equal %w[warnings fronts fronts_2 fronts_3 storm_risk tropical], overlays.keys
-    assert_equal ["warnings"], overlays.values.select { _1["on"] }.map { _1["id"] }
+    assert_empty overlays.values.select { _1["on"] }, "every layer starts switched off"
     assert_equal "0", overlays["warnings"]["layers"] # watches too, not "CurrentWarnings"
     assert_equal "34,35", overlays["fronts"]["layers"]
     assert_equal "22,23", overlays["fronts_2"]["layers"]

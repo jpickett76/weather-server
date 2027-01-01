@@ -49,7 +49,7 @@ class RadarFrames
   # layer is found by its title in the WMS service's own GetCapabilities, never by a hard-coded number.
   OVERLAYS = "https://mapservices.weather.noaa.gov"
   OVERLAY_LIST = [
-    { id: "warnings", name: "Warnings and watches", on: true,
+    { id: "warnings", name: "Warnings and watches", on: false,
       service: "eventdriven/services/WWA/watch_warn_adv", titles: /\AWatchesWarnings\z/ },
     { id: "fronts", name: "Fronts, highs and lows today", on: false,
       service: "vector/services/outlooks/natl_fcst_wx_chart", titles: /\ADay 1 (Fronts|Highs and Lows)\z/ },
