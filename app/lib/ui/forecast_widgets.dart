@@ -5,54 +5,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/models.dart';
 import 'format.dart';
+import 'weather_icons.dart';
 
-/// The kind of sky a forecast describes, which picks the icon, its colour and the "now" panel's background.
-enum Sky { clear, partly, cloudy, rain, storm, snow, fog, wind }
-
-Sky skyOf(String conditions) {
-  final c = conditions.toLowerCase();
-  if (c.contains('thunder')) return Sky.storm;
-  if (c.contains('snow') || c.contains('flurr') || c.contains('sleet') || c.contains('ice') || c.contains('freezing')) return Sky.snow;
-  if (c.contains('rain') || c.contains('shower') || c.contains('drizzle')) return Sky.rain;
-  if (c.contains('fog') || c.contains('haze') || c.contains('smoke') || c.contains('mist')) return Sky.fog;
-  if (c.contains('partly') || c.contains('mostly sunny') || c.contains('mostly clear')) return Sky.partly;
-  if (c.contains('cloud') || c.contains('overcast')) return Sky.cloudy;
-  if (c.contains('wind') || c.contains('breez')) return Sky.wind;
-  return Sky.clear;
-}
-
-/// A coloured weather icon. Sun and moon are drawn in their own colours; the rest in a colour that suits them.
-class WeatherIcon extends StatelessWidget {
-  const WeatherIcon(this.conditions, {super.key, this.daytime = true, this.size = 28, this.onDark = false});
-  final String conditions;
-  final bool daytime;
-  final double size;
-  final bool onDark;
-
-  @override
-  Widget build(BuildContext context) {
-    const sun = Color(0xFFFFB300), moon = Color(0xFFB0BEC5), rain = Color(0xFF42A5F5);
-    final grey = onDark ? const Color(0xFFECEFF1) : const Color(0xFF78909C);
-    final (IconData icon, Color color) = switch (skyOf(conditions)) {
-      Sky.clear => daytime ? (Icons.wb_sunny, sun) : (Icons.nightlight_round, moon),
-      Sky.partly => daytime ? (Icons.wb_cloudy, sun) : (Icons.nights_stay, moon),
-      Sky.cloudy => (Icons.cloud, grey),
-      Sky.rain => (Icons.water_drop, rain),
-      Sky.storm => (Icons.thunderstorm, const Color(0xFF7E57C2)),
-      Sky.snow => (Icons.ac_unit, const Color(0xFF81D4FA)),
-      Sky.fog => (Icons.foggy, grey),
-      Sky.wind => (Icons.air, grey),
-    };
-    return Icon(icon, color: color, size: size);
-  }
-}
+export 'weather_icons.dart';
 
 /// Background for the "now" panel, chosen from the sky and time of day.
 List<Color> skyGradient(String conditions, bool daytime) {
   if (!daytime) return const [Color(0xFF0D1B3E), Color(0xFF283E6E)];
   return switch (skyOf(conditions)) {
-    Sky.clear => const [Color(0xFF1E88E5), Color(0xFF64B5F6)],
+    Sky.clear || Sky.mostlySunny => const [Color(0xFF1E88E5), Color(0xFF64B5F6)],
     Sky.partly => const [Color(0xFF3F7CC2), Color(0xFF90A4AE)],
+    Sky.mostlyCloudy => const [Color(0xFF4A6A8A), Color(0xFF90A4AE)],
     Sky.cloudy || Sky.fog || Sky.wind => const [Color(0xFF546E7A), Color(0xFF90A4AE)],
     Sky.rain => const [Color(0xFF37474F), Color(0xFF607D8B)],
     Sky.storm => const [Color(0xFF311B92), Color(0xFF455A64)],

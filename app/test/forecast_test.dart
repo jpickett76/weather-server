@@ -40,7 +40,12 @@ void main() {
     expect(skyOf('Freezing Drizzle'), Sky.snow);
     expect(skyOf('Rain'), Sky.rain);
     expect(skyOf('Partly Cloudy'), Sky.partly);
-    expect(skyOf('Mostly Cloudy'), Sky.cloudy);
+    expect(skyOf('Mostly Cloudy'), Sky.mostlyCloudy);
+    expect(skyOf('Mostly Sunny'), Sky.mostlySunny);
+    expect(skyOf('A Few Clouds'), Sky.mostlySunny);
+    expect(skyOf('Partly Sunny'), Sky.partly);
+    expect(skyOf('Cloudy'), Sky.cloudy);
+    expect(skyOf('Overcast'), Sky.cloudy);
     expect(skyOf('Patchy Fog'), Sky.fog);
     expect(skyOf('Sunny'), Sky.clear);
   });
