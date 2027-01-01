@@ -15,3 +15,4 @@ key.properties
 
 # Firebase settings for whoever publishes the app (see the README).
 google-services.json
+/build/
