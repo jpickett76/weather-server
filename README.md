@@ -125,9 +125,12 @@ The server stores each phone's saved places, push token and optional name. No em
      `FIREBASE_VAPID_KEY`.
    - These two are public (every Firebase website sends them to visitors). The server serves the notification helper,
      `/firebase-messaging-sw.js`, from them.
-3. In **Project settings, Service accounts**, generate a new private key. Run `base64 -w0 key.json`, put the result in
+3. **The Android app**: add an **Android app** to the project with the package name `io.github.jpickett76.weather` (or
+   your own, if you changed it), download its `google-services.json`, and put it in `app/android/app/`. Git ignores it.
+   Without it the Android app still builds, with alerts off.
+4. In **Project settings, Service accounts**, generate a new private key. Run `base64 -w0 key.json`, put the result in
    `FIREBASE_CREDENTIALS`, and delete the downloaded file. This one is secret.
-4. Run `docker compose up -d`. In the app, **Places, Turn on alerts**, then **Send a test alert**. On an iPhone, add the app
+5. Run `docker compose up -d`. In the app, **Places, Turn on alerts**, then **Send a test alert**. On an iPhone, add the app
    to the Home Screen first and open it from there.
 
 Push keys belong to whoever published the app, so running your own server with push means building your own copy

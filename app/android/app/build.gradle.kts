@@ -4,6 +4,10 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Push alerts: Firebase's google-services.json for this app, from the Firebase console (see the README). It's kept
+// out of git, because push keys belong to whoever publishes the app. Without it the app builds with alerts off.
+if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
+
 android {
     namespace = "io.github.jpickett76.weather"
     compileSdk = flutter.compileSdkVersion

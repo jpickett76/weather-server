@@ -1,7 +1,7 @@
 import '../state/app_state.dart';
 import 'push_state.dart';
 
-/// Not a browser: native push comes with the Android and iPhone apps.
+/// Neither a browser nor a phone app (tests, for example).
 Future<PushState> pushState(AppState app) async => PushState.unsupported;
 
 Future<String?> enablePush(AppState app) async => 'Alerts in this version of the app are coming soon.';

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -386,7 +387,8 @@ class _AlertsCardState extends State<AlertsCard> {
           'This phone said no to notifications. Allow them in the phone\'s settings for this app, then tap Turn on.'),
       PushState.needsHomeScreen => (Icons.add_to_home_screen, 'Add to Home Screen for alerts',
           'On iPhone, alerts only work in the Home Screen app: tap Share, then Add to Home Screen, and open it from there.'),
-      PushState.unsupported => (Icons.notifications_off_outlined, 'Alerts aren\'t available here', 'This browser can\'t receive alerts.'),
+      PushState.unsupported => (Icons.notifications_off_outlined, 'Alerts aren\'t available here',
+          kIsWeb ? 'This browser can\'t receive alerts.' : 'This copy of the app was built without alerts.'),
     };
     return Card(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
