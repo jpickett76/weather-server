@@ -5,3 +5,4 @@ server/.bundle
 *firebase*.json
 !server/log/.keep
 !server/tmp/.keep
+/downloads/

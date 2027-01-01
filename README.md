@@ -138,6 +138,29 @@ of the app. Everything else works without them. Never commit the key file.
 
 Alerts are sent once. A routine reissue stays quiet, but a storm that gets worse buzzes again.
 
+## The Android app
+
+Android phones can use the website, or install the app, which is quicker and gets alerts the same way.
+
+1. Make a signing key once. Every update must be signed with the same key, so back it up somewhere safe; if it's lost,
+   phones have to uninstall the app and install it again.
+   ```sh
+   mkdir -p ~/.config/homefront && chmod 700 ~/.config/homefront
+   keytool -genkeypair -keystore ~/.config/homefront/release.jks -storetype PKCS12 -alias homefront \
+     -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Home Front"
+   ```
+   Then write `~/.config/homefront/key.properties` (or `app/android/key.properties`; git ignores both):
+   ```
+   storeFile=/home/you/.config/homefront/release.jks
+   storePassword=...
+   keyAlias=homefront
+   keyPassword=...
+   ```
+2. For alerts, add `google-services.json` (see [Turn on push alerts](#turn-on-push-alerts)).
+3. Run `cd app && ./build_android.sh`. It puts the app on the website at `/download/home-front.apk`.
+4. On the phone, open that address, then open the downloaded file. Android asks once to allow installing apps from
+   the browser. To update, build again and open the address again: the phone installs it over the old one.
+
 ## API
 
 Send `Authorization: Bearer TOKEN` with everything except `status` and `POST devices`.
